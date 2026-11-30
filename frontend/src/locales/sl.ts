@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const sl = {
   navMerge: "ZDRUŽI", navConvert: "PRETVORI", navOcr: "OCR",
   navAllTools: "Vsa orodja",
+  searchLabel: "Iskanje orodij", searchPlaceholder: "Ime orodja ali formata",
+  searchEmpty: "Ni najdenih orodij. Poskusite z imenom formata, npr. PDF ali Excel.",
   menuCategories: {
     merge: "Združevanje", convertFromPdf: "Pretvori iz PDF", convertToPdf: "Pretvori v PDF", documents: "Dokumenti in besedilo", ebooks: "E-knjige", media: "Zvok in video", ocr: "OCR"
   },

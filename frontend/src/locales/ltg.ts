@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ltg = {
   navMerge: "APVIENĪT", navConvert: "PĀRVEIDOT", navOcr: "OCR",
   navAllTools: "Vysi reiki",
+  searchLabel: "Meklēt reikus", searchPlaceholder: "Reika voi formata nūsaukums",
+  searchEmpty: "Reiki nav atrosti. Paraugi formata nūsaukumu, pīmāram, PDF voi Excel.",
   menuCategories: {
     merge: "Apvīnuošona", convertFromPdf: "Pārveidot nu PDF", convertToPdf: "Pārveidot uz PDF", documents: "Dokumenti i teksts", ebooks: "E-gruomotys", media: "Audio i video", ocr: "OCR"
   },

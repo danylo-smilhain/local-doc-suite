@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const th = {
   navMerge: "รวมไฟล์", navConvert: "แปลงไฟล์", navOcr: "OCR",
   navAllTools: "เครื่องมือทั้งหมด",
+  searchLabel: "ค้นหาเครื่องมือ", searchPlaceholder: "ชื่อเครื่องมือหรือรูปแบบไฟล์",
+  searchEmpty: "ไม่พบเครื่องมือ ลองค้นหาด้วยชื่อรูปแบบไฟล์ เช่น PDF หรือ Excel",
   menuCategories: {
     merge: "รวมไฟล์", convertFromPdf: "แปลงจาก PDF", convertToPdf: "แปลงเป็น PDF", documents: "เอกสารและข้อความ", ebooks: "อีบุ๊ก", media: "เสียงและวิดีโอ", ocr: "OCR"
   },

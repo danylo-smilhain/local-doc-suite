@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const is = {
   navMerge: "SAMEINA", navConvert: "UMBREYTA", navOcr: "OCR",
   navAllTools: "Öll verkfæri",
+  searchLabel: "Leita að verkfærum", searchPlaceholder: "Heiti verkfæris eða sniðs",
+  searchEmpty: "Engin verkfæri fundust. Prófaðu heiti sniðs, t.d. PDF eða Excel.",
   menuCategories: {
     merge: "Sameina", convertFromPdf: "Umbreyta úr PDF", convertToPdf: "Umbreyta í PDF", documents: "Skjöl og texti", ebooks: "Rafbækur", media: "Hljóð og myndband", ocr: "OCR"
   },

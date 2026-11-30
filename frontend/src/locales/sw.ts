@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const sw = {
   navMerge: "UNGANISHA", navConvert: "BADILISHA", navOcr: "OCR",
   navAllTools: "Zana zote",
+  searchLabel: "Tafuta zana", searchPlaceholder: "Jina la zana au umbizo",
+  searchEmpty: "Hakuna zana zilizopatikana. Jaribu jina la umbizo, kama PDF au Excel.",
   menuCategories: {
     merge: "Unganisha", convertFromPdf: "Badilisha kutoka PDF", convertToPdf: "Badilisha kuwa PDF", documents: "Nyaraka na maandishi", ebooks: "Vitabu pepe", media: "Sauti na video", ocr: "OCR"
   },

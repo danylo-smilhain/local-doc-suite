@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const bn = {
   navMerge: "একত্র করুন", navConvert: "রূপান্তর", navOcr: "OCR",
   navAllTools: "সব টুল",
+  searchLabel: "টুল খুঁজুন", searchPlaceholder: "টুল বা ফরম্যাটের নাম",
+  searchEmpty: "কোনো টুল পাওয়া যায়নি। PDF বা Excel-এর মতো কোনো ফরম্যাটের নাম লিখে দেখুন।",
   menuCategories: {
     merge: "একত্র করা", convertFromPdf: "PDF থেকে রূপান্তর", convertToPdf: "PDF-এ রূপান্তর", documents: "ডকুমেন্ট ও টেক্সট", ebooks: "ই-বুক", media: "অডিও ও ভিডিও", ocr: "OCR"
   },

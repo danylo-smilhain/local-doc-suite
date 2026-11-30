@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const hu = {
   navMerge: "EGYESÍTÉS", navConvert: "KONVERTÁLÁS", navOcr: "OCR",
   navAllTools: "Minden eszköz",
+  searchLabel: "Eszközök keresése", searchPlaceholder: "Eszköz vagy formátum neve",
+  searchEmpty: "Nincs találat. Próbáljon egy formátumnevet, például PDF vagy Excel.",
   menuCategories: {
     merge: "Egyesítés", convertFromPdf: "Konvertálás PDF-ből", convertToPdf: "Konvertálás PDF-be", documents: "Dokumentumok és szöveg", ebooks: "E-könyvek", media: "Hang és videó", ocr: "OCR"
   },

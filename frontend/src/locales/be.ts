@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const be = {
   navMerge: "АБ'ЯДНАЦЬ", navConvert: "КАНВЕРТАВАЦЬ", navOcr: "OCR",
   navAllTools: "Усе інструменты",
+  searchLabel: "Пошук інструментаў", searchPlaceholder: "Назва інструмента або фармату",
+  searchEmpty: "Нічога не знойдзена. Паспрабуйце назву фармату, напрыклад PDF ці Excel.",
   menuCategories: {
     merge: "Аб'яднанне", convertFromPdf: "Канвертацыя з PDF", convertToPdf: "Канвертацыя ў PDF", documents: "Дакументы і тэкст", ebooks: "Электронныя кнігі", media: "Аўдыё і відэа", ocr: "OCR"
   },

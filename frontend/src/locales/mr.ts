@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const mr = {
   navMerge: "एकत्र करा", navConvert: "रूपांतर करा", navOcr: "OCR",
   navAllTools: "सर्व टूल्स",
+  searchLabel: "टूल्स शोधा", searchPlaceholder: "टूल किंवा फॉरमॅटचे नाव",
+  searchEmpty: "एकही टूल सापडले नाही. PDF किंवा Excel सारखे फॉरमॅटचे नाव वापरून पाहा.",
   menuCategories: {
     merge: "एकत्र करणे", convertFromPdf: "PDF मधून रूपांतर", convertToPdf: "PDF मध्ये रूपांतर", documents: "डॉक्युमेंट्स आणि मजकूर", ebooks: "ई-पुस्तके", media: "ऑडिओ आणि व्हिडिओ", ocr: "OCR"
   },

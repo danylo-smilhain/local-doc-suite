@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ga = {
   navMerge: "CUMAISC", navConvert: "TIONTAIGH", navOcr: "OCR",
   navAllTools: "Gach uirlis",
+  searchLabel: "Cuardaigh uirlisí", searchPlaceholder: "Ainm uirlise nó formáide",
+  searchEmpty: "Níor aimsíodh aon uirlis. Bain triail as ainm formáide, mar shampla PDF nó Excel.",
   menuCategories: {
     merge: "Cumaisc", convertFromPdf: "Tiontaigh ó PDF", convertToPdf: "Tiontaigh go PDF", documents: "Doiciméid agus téacs", ebooks: "Leabhair leictreonacha", media: "Fuaim agus físeán", ocr: "OCR"
   },

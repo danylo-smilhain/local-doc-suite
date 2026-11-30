@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ro = {
   navMerge: "UNEȘTE", navConvert: "CONVERTEȘTE", navOcr: "OCR",
   navAllTools: "Toate instrumentele",
+  searchLabel: "Caută instrumente", searchPlaceholder: "Numele instrumentului sau al formatului",
+  searchEmpty: "Nu s-a găsit niciun instrument. Încercați numele unui format, de exemplu PDF sau Excel.",
   menuCategories: {
     merge: "Îmbinare", convertFromPdf: "Conversie din PDF", convertToPdf: "Conversie în PDF", documents: "Documente și text", ebooks: "Cărți electronice", media: "Audio și video", ocr: "OCR"
   },

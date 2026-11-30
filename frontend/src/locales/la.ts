@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const la = {
   navMerge: "CONIUNGE", navConvert: "CONVERTE", navOcr: "OCR",
   navAllTools: "Omnia instrumenta",
+  searchLabel: "Instrumenta quaerere", searchPlaceholder: "Nomen instrumenti aut formae",
+  searchEmpty: "Nullum instrumentum inventum est. Nomen formae tempta, ut PDF aut Excel.",
   menuCategories: {
     merge: "Coniungere", convertFromPdf: "Ex PDF convertere", convertToPdf: "In PDF convertere", documents: "Documenta et textus", ebooks: "Libri electronici", media: "Sonus et video", ocr: "OCR"
   },

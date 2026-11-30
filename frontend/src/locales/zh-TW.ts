@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const zhTW = {
   navMerge: "合併", navConvert: "轉換", navOcr: "OCR",
   navAllTools: "所有工具",
+  searchLabel: "搜尋工具", searchPlaceholder: "工具或格式名稱",
+  searchEmpty: "找不到工具。試試格式名稱，例如 PDF 或 Excel。",
   menuCategories: {
     merge: "合併", convertFromPdf: "從 PDF 轉換", convertToPdf: "轉換為 PDF", documents: "文件與文字", ebooks: "電子書", media: "音訊與影片", ocr: "OCR"
   },

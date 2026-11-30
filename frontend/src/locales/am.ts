@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const am = {
   navMerge: "አዋህድ", navConvert: "ቀይር", navOcr: "OCR",
   navAllTools: "ሁሉም መሣሪያዎች",
+  searchLabel: "መሣሪያዎችን ፈልግ", searchPlaceholder: "የመሣሪያ ወይም የቅርጸት ስም",
+  searchEmpty: "ምንም መሣሪያ አልተገኘም። እንደ PDF ወይም Excel ያለ የቅርጸት ስም ይሞክሩ።",
   menuCategories: {
     merge: "ማዋሃድ", convertFromPdf: "ከ PDF መቀየር", convertToPdf: "ወደ PDF መቀየር", documents: "ሰነዶች እና ጽሑፍ", ebooks: "ኢ-መጻሕፍት", media: "ድምፅ እና ቪዲዮ", ocr: "OCR"
   },

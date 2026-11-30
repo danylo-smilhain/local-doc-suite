@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const my = {
   navMerge: "ပေါင်းစည်းရန်", navConvert: "ပြောင်းလဲရန်", navOcr: "OCR",
   navAllTools: "ကိရိယာအားလုံး",
+  searchLabel: "ကိရိယာ ရှာရန်", searchPlaceholder: "ကိရိယာ သို့မဟုတ် ဖော်မတ်အမည်",
+  searchEmpty: "ကိရိယာ မတွေ့ပါ။ PDF သို့မဟုတ် Excel ကဲ့သို့ ဖော်မတ်အမည်ဖြင့် ရှာကြည့်ပါ။",
   menuCategories: {
     merge: "ပေါင်းစည်းခြင်း", convertFromPdf: "PDF မှ ပြောင်းရန်", convertToPdf: "PDF သို့ ပြောင်းရန်", documents: "စာရွက်စာတမ်းနှင့် စာသား", ebooks: "အီးဘွတ်ခ်", media: "အသံနှင့် ဗီဒီယို", ocr: "OCR"
   },

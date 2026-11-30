@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ur = {
   navMerge: "یکجا کریں", navConvert: "تبدیل کریں", navOcr: "OCR",
   navAllTools: "تمام ٹولز",
+  searchLabel: "ٹولز تلاش کریں", searchPlaceholder: "ٹول یا فارمیٹ کا نام",
+  searchEmpty: "کوئی ٹول نہیں ملا۔ PDF یا Excel جیسے کسی فارمیٹ کا نام آزمائیں۔",
   menuCategories: {
     merge: "یکجا کرنا", convertFromPdf: "PDF سے تبدیل کریں", convertToPdf: "PDF میں تبدیل کریں", documents: "دستاویزات اور متن", ebooks: "ای بکس", media: "آڈیو اور ویڈیو", ocr: "OCR"
   },

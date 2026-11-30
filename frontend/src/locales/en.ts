@@ -3,6 +3,8 @@
 const en = {
   navMerge: "MERGE", navConvert: "CONVERT", navOcr: "OCR",
   navAllTools: "All tools",
+  searchLabel: "Search tools", searchPlaceholder: "Tool or format name",
+  searchEmpty: "No tools found. Try a format name, such as PDF or Excel.",
   menuCategories: {
     merge: "Merge", convertFromPdf: "Convert from PDF", convertToPdf: "Convert to PDF",
     documents: "Documents & text", ebooks: "E-books", media: "Audio & video", ocr: "OCR"

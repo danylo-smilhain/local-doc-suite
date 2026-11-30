@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const mk = {
   navMerge: "СПОЈУВАЊЕ", navConvert: "КОНВЕРТИРАЊЕ", navOcr: "OCR",
   navAllTools: "Сите алатки",
+  searchLabel: "Пребарај алатки", searchPlaceholder: "Име на алатка или формат",
+  searchEmpty: "Не се пронајдени алатки. Обидете се со име на формат, на пр. PDF или Excel.",
   menuCategories: {
     merge: "Спојување", convertFromPdf: "Претворање од PDF", convertToPdf: "Претворање во PDF", documents: "Документи и текст", ebooks: "Е-книги", media: "Аудио и видео", ocr: "OCR"
   },

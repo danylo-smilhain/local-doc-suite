@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const mn = {
   navMerge: "НЭГТГЭХ", navConvert: "ХӨРВҮҮЛЭХ", navOcr: "OCR",
   navAllTools: "Бүх хэрэгсэл",
+  searchLabel: "Хэрэгсэл хайх", searchPlaceholder: "Хэрэгсэл эсвэл форматын нэр",
+  searchEmpty: "Хэрэгсэл олдсонгүй. PDF эсвэл Excel гэх мэт форматын нэрээр хайж үзнэ үү.",
   menuCategories: {
     merge: "Нэгтгэх", convertFromPdf: "PDF-ээс хөрвүүлэх", convertToPdf: "PDF рүү хөрвүүлэх", documents: "Баримт бичиг ба текст", ebooks: "Цахим ном", media: "Аудио ба видео", ocr: "OCR"
   },

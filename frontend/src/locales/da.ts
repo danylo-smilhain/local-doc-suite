@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const da = {
   navMerge: "FLET", navConvert: "KONVERTER", navOcr: "OCR",
   navAllTools: "Alle værktøjer",
+  searchLabel: "Søg efter værktøjer", searchPlaceholder: "Navn på værktøj eller format",
+  searchEmpty: "Ingen værktøjer fundet. Prøv et formatnavn, f.eks. PDF eller Excel.",
   menuCategories: {
     merge: "Flet sammen", convertFromPdf: "Konverter fra PDF", convertToPdf: "Konverter til PDF", documents: "Dokumenter og tekst", ebooks: "E-bøger", media: "Lyd og video", ocr: "OCR"
   },

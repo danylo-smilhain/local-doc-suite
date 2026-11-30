@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ta = {
   navMerge: "இணை", navConvert: "மாற்று", navOcr: "OCR",
   navAllTools: "அனைத்துக் கருவிகளும்",
+  searchLabel: "கருவிகளைத் தேடு", searchPlaceholder: "கருவி அல்லது வடிவத்தின் பெயர்",
+  searchEmpty: "கருவிகள் எதுவும் கிடைக்கவில்லை. PDF அல்லது Excel போன்ற வடிவப் பெயரை முயலவும்.",
   menuCategories: {
     merge: "இணைத்தல்", convertFromPdf: "PDF-இலிருந்து மாற்று", convertToPdf: "PDF-ஆக மாற்று", documents: "ஆவணங்கள் & உரை", ebooks: "மின்னூல்கள்", media: "ஆடியோ & வீடியோ", ocr: "OCR"
   },

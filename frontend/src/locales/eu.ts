@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const eu = {
   navMerge: "BATU", navConvert: "BIHURTU", navOcr: "OCR",
   navAllTools: "Tresna guztiak",
+  searchLabel: "Bilatu tresnak", searchPlaceholder: "Tresnaren edo formatuaren izena",
+  searchEmpty: "Ez da tresnarik aurkitu. Saiatu formatu-izen batekin, adibidez PDF edo Excel.",
   menuCategories: {
     merge: "Batu", convertFromPdf: "PDF-tik bihurtu", convertToPdf: "PDF-ra bihurtu", documents: "Dokumentuak eta testua", ebooks: "Liburu elektronikoak", media: "Audioa eta bideoa", ocr: "OCR"
   },

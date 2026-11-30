@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const yo = {
   navMerge: "DÀPỌ̀", navConvert: "YÍPADÀ", navOcr: "OCR",
   navAllTools: "Gbogbo irinṣẹ́",
+  searchLabel: "Wá irinṣẹ́", searchPlaceholder: "Orúkọ irinṣẹ́ tàbí ìlànà fáìlì",
+  searchEmpty: "A kò rí irinṣẹ́ kankan. Gbìyànjú orúkọ ìlànà fáìlì kan, bíi PDF tàbí Excel.",
   menuCategories: {
     merge: "Ìdàpọ̀", convertFromPdf: "Yí padà láti PDF", convertToPdf: "Yí padà sí PDF", documents: "Ìwé àti ọ̀rọ̀", ebooks: "Ìwé-ẹ̀rọ", media: "Ohùn àti fídíò", ocr: "OCR"
   },

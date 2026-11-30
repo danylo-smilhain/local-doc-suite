@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ba = {
   navMerge: "БЕРЛӘШТЕРЕҮ", navConvert: "ӘЙЛӘНДЕРЕҮ", navOcr: "OCR",
   navAllTools: "Бөтә ҡоралдар",
+  searchLabel: "Ҡоралдарҙы эҙләү", searchPlaceholder: "Ҡорал йәки формат исеме",
+  searchEmpty: "Бер нәмә лә табылманы. Формат исемен һынап ҡарағыҙ, мәҫәлән PDF йәки Excel.",
   menuCategories: {
     merge: "Берләштереү", convertFromPdf: "PDF-тан әйләндереү", convertToPdf: "PDF-ҡа әйләндереү", documents: "Документтар һәм текст", ebooks: "Электрон китаптар", media: "Аудио һәм видео", ocr: "OCR"
   },

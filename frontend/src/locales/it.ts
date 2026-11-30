@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const it = {
   navMerge: "UNISCI", navConvert: "CONVERTI", navOcr: "OCR",
   navAllTools: "Tutti gli strumenti",
+  searchLabel: "Cerca strumenti", searchPlaceholder: "Nome dello strumento o del formato",
+  searchEmpty: "Nessuno strumento trovato. Prova con un formato, ad esempio PDF o Excel.",
   menuCategories: {
     merge: "Unisci", convertFromPdf: "Converti da PDF", convertToPdf: "Converti in PDF", documents: "Documenti e testo", ebooks: "E-book", media: "Audio e video", ocr: "OCR"
   },

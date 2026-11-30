@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const fi = {
   navMerge: "YHDISTÄ", navConvert: "MUUNNA", navOcr: "OCR",
   navAllTools: "Kaikki työkalut",
+  searchLabel: "Hae työkaluja", searchPlaceholder: "Työkalun tai muodon nimi",
+  searchEmpty: "Työkaluja ei löytynyt. Kokeile muodon nimeä, esimerkiksi PDF tai Excel.",
   menuCategories: {
     merge: "Yhdistä", convertFromPdf: "Muunna PDF:stä", convertToPdf: "Muunna PDF:ksi", documents: "Asiakirjat ja teksti", ebooks: "E-kirjat", media: "Ääni ja video", ocr: "OCR"
   },

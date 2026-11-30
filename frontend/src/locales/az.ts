@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const az = {
   navMerge: "BİRLƏŞDİR", navConvert: "ÇEVİR", navOcr: "OCR",
   navAllTools: "Bütün alətlər",
+  searchLabel: "Alət axtar", searchPlaceholder: "Alət və ya format adı",
+  searchEmpty: "Heç bir alət tapılmadı. Format adını yoxlayın, məsələn PDF və ya Excel.",
   menuCategories: {
     merge: "Birləşdirmə", convertFromPdf: "PDF-dən çevirmə", convertToPdf: "PDF-ə çevirmə", documents: "Sənədlər və mətn", ebooks: "E-kitablar", media: "Audio və video", ocr: "OCR"
   },

@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const te = {
   navMerge: "విలీనం", navConvert: "మార్చు", navOcr: "OCR",
   navAllTools: "అన్ని టూల్స్",
+  searchLabel: "టూల్స్ వెతకండి", searchPlaceholder: "టూల్ లేదా ఫార్మాట్ పేరు",
+  searchEmpty: "టూల్స్ ఏవీ కనబడలేదు. PDF లేదా Excel వంటి ఫార్మాట్ పేరుతో ప్రయత్నించండి.",
   menuCategories: {
     merge: "విలీనం", convertFromPdf: "PDF నుండి మార్చు", convertToPdf: "PDF‌కి మార్చు", documents: "డాక్యుమెంట్లు & టెక్స్ట్", ebooks: "ఈ-బుక్స్", media: "ఆడియో & వీడియో", ocr: "OCR"
   },

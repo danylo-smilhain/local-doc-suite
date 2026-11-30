@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ar = {
   navMerge: "دمج", navConvert: "تحويل", navOcr: "OCR",
   navAllTools: "كل الأدوات",
+  searchLabel: "ابحث عن أداة", searchPlaceholder: "اسم الأداة أو الصيغة",
+  searchEmpty: "لم يُعثر على أدوات. جرّب اسم صيغة، مثل PDF أو Excel.",
   menuCategories: {
     merge: "دمج", convertFromPdf: "التحويل من PDF", convertToPdf: "التحويل إلى PDF", documents: "المستندات والنصوص", ebooks: "الكتب الإلكترونية", media: "الصوت والفيديو", ocr: "OCR"
   },

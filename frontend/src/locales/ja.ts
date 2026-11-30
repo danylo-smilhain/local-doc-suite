@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ja = {
   navMerge: "結合", navConvert: "変換", navOcr: "OCR",
   navAllTools: "すべてのツール",
+  searchLabel: "ツールを検索", searchPlaceholder: "ツール名または形式名",
+  searchEmpty: "ツールが見つかりません。PDF や Excel などの形式名で検索してみてください。",
   menuCategories: {
     merge: "結合", convertFromPdf: "PDFから変換", convertToPdf: "PDFへ変換", documents: "ドキュメントとテキスト", ebooks: "電子書籍", media: "オーディオとビデオ", ocr: "OCR"
   },

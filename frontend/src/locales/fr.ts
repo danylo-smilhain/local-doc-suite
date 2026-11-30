@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const fr = {
   navMerge: "FUSIONNER", navConvert: "CONVERTIR", navOcr: "OCR",
   navAllTools: "Tous les outils",
+  searchLabel: "Rechercher un outil", searchPlaceholder: "Nom de l'outil ou du format",
+  searchEmpty: "Aucun outil trouvé. Essayez un nom de format, par exemple PDF ou Excel.",
   menuCategories: {
     merge: "Fusionner", convertFromPdf: "Convertir depuis PDF", convertToPdf: "Convertir en PDF", documents: "Documents et texte", ebooks: "Livres numériques", media: "Audio et vidéo", ocr: "OCR"
   },

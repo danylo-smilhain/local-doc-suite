@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const hr = {
   navMerge: "SPOJI", navConvert: "PRETVORI", navOcr: "OCR",
   navAllTools: "Svi alati",
+  searchLabel: "Pretraži alate", searchPlaceholder: "Naziv alata ili formata",
+  searchEmpty: "Nije pronađen nijedan alat. Pokušajte s nazivom formata, npr. PDF ili Excel.",
   menuCategories: {
     merge: "Spajanje", convertFromPdf: "Pretvori iz PDF-a", convertToPdf: "Pretvori u PDF", documents: "Dokumenti i tekst", ebooks: "E-knjige", media: "Audio i video", ocr: "OCR"
   },

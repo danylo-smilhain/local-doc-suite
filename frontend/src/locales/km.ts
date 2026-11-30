@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const km = {
   navMerge: "បញ្ចូលគ្នា", navConvert: "បំប្លែង", navOcr: "OCR",
   navAllTools: "ឧបករណ៍ទាំងអស់",
+  searchLabel: "ស្វែងរកឧបករណ៍", searchPlaceholder: "ឈ្មោះឧបករណ៍ ឬទម្រង់",
+  searchEmpty: "រកមិនឃើញឧបករណ៍ទេ។ សាកល្បងឈ្មោះទម្រង់ ដូចជា PDF ឬ Excel។",
   menuCategories: {
     merge: "បញ្ចូលគ្នា", convertFromPdf: "បំប្លែងពី PDF", convertToPdf: "បំប្លែងទៅ PDF", documents: "ឯកសារ និងអត្ថបទ", ebooks: "សៀវភៅអេឡិចត្រូនិក", media: "សំឡេង និងវីដេអូ", ocr: "OCR"
   },

@@ -54,7 +54,7 @@ export default function App() {
 
   return (
     <div dir={langInfo.dir} className="min-h-screen bg-[#f4f4f4] font-sans text-[#222222] pb-20">
-      <Header t={t} lang={lang} filter={filter} toolTitle={(id) => toolText(id).t}
+      <Header t={t} lang={lang} filter={filter} toolText={toolText}
               onFilter={(f) => { setActiveTool(null); setFilter(f); }}
               onLang={setLang}
               onPickTool={(tool) => { reset(); setActiveTool(tool); }} />

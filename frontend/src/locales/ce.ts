@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ce = {
   navMerge: "ЦХЬАЬНАТОХА", navConvert: "ХИЙЦА", navOcr: "OCR",
   navAllTools: "Массо а гӀирсаш",
+  searchLabel: "ГӀирсаш лахар", searchPlaceholder: "ГӀирсан я форматан цӀе",
+  searchEmpty: "Цхьа а хӀума ца карийна. Форматан цӀе язъе, масала PDF я Excel.",
   menuCategories: {
     merge: "Цхьаьнатохар", convertFromPdf: "PDF-ера хийцар", convertToPdf: "PDF-е хийцар", documents: "Документаш а, йоза а", ebooks: "Электронни книгаш", media: "Аудио а, видео а", ocr: "OCR"
   },

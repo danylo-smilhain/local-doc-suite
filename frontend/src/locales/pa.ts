@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const pa = {
   navMerge: "ਜੋੜੋ", navConvert: "ਬਦਲੋ", navOcr: "OCR",
   navAllTools: "ਸਾਰੇ ਟੂਲ",
+  searchLabel: "ਟੂਲ ਲੱਭੋ", searchPlaceholder: "ਟੂਲ ਜਾਂ ਫਾਰਮੈਟ ਦਾ ਨਾਮ",
+  searchEmpty: "ਕੋਈ ਟੂਲ ਨਹੀਂ ਮਿਲਿਆ। PDF ਜਾਂ Excel ਵਰਗਾ ਫਾਰਮੈਟ ਦਾ ਨਾਮ ਅਜ਼ਮਾਓ।",
   menuCategories: {
     merge: "ਜੋੜਨਾ", convertFromPdf: "PDF ਤੋਂ ਬਦਲੋ", convertToPdf: "PDF ਵਿੱਚ ਬਦਲੋ", documents: "ਡਾਕੂਮੈਂਟ ਅਤੇ ਟੈਕਸਟ", ebooks: "ਈ-ਬੁੱਕਾਂ", media: "ਆਡੀਓ ਅਤੇ ਵੀਡੀਓ", ocr: "OCR"
   },

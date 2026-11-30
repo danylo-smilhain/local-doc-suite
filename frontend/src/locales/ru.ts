@@ -3,6 +3,8 @@ import type { Messages } from './en';
 const ru = {
   navMerge: "ОБЪЕДИНИТЬ", navConvert: "КОНВЕРТЕРЫ", navOcr: "OCR",
   navAllTools: "Все инструменты",
+  searchLabel: "Поиск инструментов", searchPlaceholder: "Название инструмента или формата",
+  searchEmpty: "Ничего не найдено. Попробуйте название формата, например PDF или Excel.",
   menuCategories: {
     merge: "Объединение", convertFromPdf: "Конвертация из PDF", convertToPdf: "Конвертация в PDF", documents: "Документы и текст", ebooks: "Электронные книги", media: "Аудио и видео", ocr: "OCR"
   },

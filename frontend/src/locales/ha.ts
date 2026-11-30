@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ha = {
   navMerge: "HAƊA", navConvert: "MAIDA", navOcr: "OCR",
   navAllTools: "Duk kayan aiki",
+  searchLabel: "Nemo kayan aiki", searchPlaceholder: "Sunan kayan aiki ko tsari",
+  searchEmpty: "Ba a sami kayan aiki ba. Gwada sunan tsari, kamar PDF ko Excel.",
   menuCategories: {
     merge: "Haɗawa", convertFromPdf: "Maida daga PDF", convertToPdf: "Maida zuwa PDF", documents: "Takardu da rubutu", ebooks: "Littattafan lantarki", media: "Sauti da bidiyo", ocr: "OCR"
   },

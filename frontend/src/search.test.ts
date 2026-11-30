@@ -12,6 +12,14 @@ describe('Tool search', () => {
     expect(ids('Merge PDF', en)[0]).toBe('merge-pdf');
   });
 
+  it('puts the tool named exactly so before one whose name only starts so', () => {
+    expect(ids('Merge XLS', en)[0]).toBe('merge-xls');     // "Merge XLSX" comes first in the catalogue
+  });
+
+  it('finds a tool by words of its description too', () => {
+    expect(ids('sheets', en)).toEqual(expect.arrayContaining(['merge-xlsx', 'merge-xls']));
+  });
+
   it('needs every word: "merge" alone finds all merges, "merge xlsx" the spreadsheet ones', () => {
     const merges = toolsConfig.filter((tool) => tool.category === 'merge').map((tool) => tool.id);
     expect(ids('merge', en)).toEqual(expect.arrayContaining(merges));
@@ -24,6 +32,7 @@ describe('Tool search', () => {
       expect(ids(query, uk)[0], query).toBe('merge-pdf');
     }
     expect(ids('FUSIONNER pdf', await loadMessages('fr'))[0]).toBe('merge-pdf');
+    expect(ids('sloucit pdf', await loadMessages('cs'))[0]).toBe('merge-pdf');      // Sloučit
   });
 
   it('knows programs by name in any language: excel, word, powerpoint', async () => {
@@ -35,7 +44,9 @@ describe('Tool search', () => {
   });
 
   it('understands English words whatever the interface language', async () => {
-    expect(ids('merge pdf', await loadMessages('ar'))[0]).toBe('merge-pdf');
+    const ar = await loadMessages('ar');
+    expect(ids('merge pdf', ar)[0]).toBe('merge-pdf');
+    expect(ids('combine pdf', ar)).toContain('merge-pdf');      // English description, not the tool id
   });
 
   it.each(LANGUAGES.map((l) => l.code))('%s: every tool is found by its own name', async (code) => {

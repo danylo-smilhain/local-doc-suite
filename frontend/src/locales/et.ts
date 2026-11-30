@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const et = {
   navMerge: "ÜHENDA", navConvert: "TEISENDA", navOcr: "OCR",
   navAllTools: "Kõik tööriistad",
+  searchLabel: "Otsi tööriistu", searchPlaceholder: "Tööriista või vormingu nimi",
+  searchEmpty: "Tööriistu ei leitud. Proovige vormingu nime, näiteks PDF või Excel.",
   menuCategories: {
     merge: "Ühendamine", convertFromPdf: "Teisendamine PDF-ist", convertToPdf: "Teisendamine PDF-iks", documents: "Dokumendid ja tekst", ebooks: "E-raamatud", media: "Heli ja video", ocr: "OCR"
   },

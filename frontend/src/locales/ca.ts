@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ca = {
   navMerge: "COMBINA", navConvert: "CONVERTEIX", navOcr: "OCR",
   navAllTools: "Totes les eines",
+  searchLabel: "Cerca eines", searchPlaceholder: "Nom de l'eina o del format",
+  searchEmpty: "No s'ha trobat cap eina. Proveu un nom de format, com ara PDF o Excel.",
   menuCategories: {
     merge: "Combinar", convertFromPdf: "Convertir des de PDF", convertToPdf: "Convertir a PDF", documents: "Documents i text", ebooks: "Llibres electrònics", media: "Àudio i vídeo", ocr: "OCR"
   },

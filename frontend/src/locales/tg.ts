@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const tg = {
   navMerge: "ЯКҶОЯ КАРДАН", navConvert: "ТАБДИЛ ДОДАН", navOcr: "OCR",
   navAllTools: "Ҳама асбобҳо",
+  searchLabel: "Ҷустуҷӯи асбобҳо", searchPlaceholder: "Номи асбоб ё формат",
+  searchEmpty: "Ҳеҷ чиз ёфт нашуд. Номи форматро санҷед, масалан PDF ё Excel.",
   menuCategories: {
     merge: "Муттаҳид кардан", convertFromPdf: "Табдил аз PDF", convertToPdf: "Табдил ба PDF", documents: "Ҳуҷҷатҳо ва матн", ebooks: "Китобҳои электронӣ", media: "Аудио ва видео", ocr: "OCR"
   },

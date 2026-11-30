@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const lv = {
   navMerge: "APVIENOT", navConvert: "KONVERTĒT", navOcr: "OCR",
   navAllTools: "Visi rīki",
+  searchLabel: "Meklēt rīkus", searchPlaceholder: "Rīka vai formāta nosaukums",
+  searchEmpty: "Rīki nav atrasti. Mēģiniet formāta nosaukumu, piemēram, PDF vai Excel.",
   menuCategories: {
     merge: "Apvienošana", convertFromPdf: "Pārvērst no PDF", convertToPdf: "Pārvērst uz PDF", documents: "Dokumenti un teksts", ebooks: "E-grāmatas", media: "Audio un video", ocr: "OCR"
   },

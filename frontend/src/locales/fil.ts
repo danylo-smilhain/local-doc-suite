@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const fil = {
   navMerge: "PAGSAMAHIN", navConvert: "I-CONVERT", navOcr: "OCR",
   navAllTools: "Lahat ng tool",
+  searchLabel: "Maghanap ng tool", searchPlaceholder: "Pangalan ng tool o format",
+  searchEmpty: "Walang nahanap na tool. Subukan ang pangalan ng format, gaya ng PDF o Excel.",
   menuCategories: {
     merge: "Pagsamahin", convertFromPdf: "I-convert mula sa PDF", convertToPdf: "I-convert sa PDF", documents: "Mga dokumento at teksto", ebooks: "Mga e-book", media: "Audio at video", ocr: "OCR"
   },

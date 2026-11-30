@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const sv = {
   navMerge: "SLÅ IHOP", navConvert: "KONVERTERA", navOcr: "OCR",
   navAllTools: "Alla verktyg",
+  searchLabel: "Sök verktyg", searchPlaceholder: "Verktygs- eller formatnamn",
+  searchEmpty: "Inga verktyg hittades. Prova ett formatnamn, till exempel PDF eller Excel.",
   menuCategories: {
     merge: "Slå ihop", convertFromPdf: "Konvertera från PDF", convertToPdf: "Konvertera till PDF", documents: "Dokument och text", ebooks: "E-böcker", media: "Ljud och video", ocr: "OCR"
   },

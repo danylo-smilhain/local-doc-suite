@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const zhCN = {
   navMerge: "合并", navConvert: "转换", navOcr: "OCR",
   navAllTools: "所有工具",
+  searchLabel: "搜索工具", searchPlaceholder: "工具或格式名称",
+  searchEmpty: "未找到工具。试试格式名称，例如 PDF 或 Excel。",
   menuCategories: {
     merge: "合并", convertFromPdf: "从 PDF 转换", convertToPdf: "转换为 PDF", documents: "文档与文本", ebooks: "电子书", media: "音频与视频", ocr: "OCR"
   },

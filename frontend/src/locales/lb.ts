@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const lb = {
   navMerge: "ZESUMMEFÉIEREN", navConvert: "KONVERTÉIEREN", navOcr: "OCR",
   navAllTools: "All d'Tools",
+  searchLabel: "Tools sichen", searchPlaceholder: "Numm vum Tool oder Format",
+  searchEmpty: "Keng Tools fonnt. Probéiert e Formatnumm, z. B. PDF oder Excel.",
   menuCategories: {
     merge: "Zesummeféieren", convertFromPdf: "Vu PDF konvertéieren", convertToPdf: "An PDF konvertéieren", documents: "Dokumenter & Text", ebooks: "E-Bicher", media: "Audio & Video", ocr: "OCR"
   },

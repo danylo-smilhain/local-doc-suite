@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const id = {
   navMerge: "GABUNGKAN", navConvert: "KONVERSI", navOcr: "OCR",
   navAllTools: "Semua alat",
+  searchLabel: "Cari alat", searchPlaceholder: "Nama alat atau format",
+  searchEmpty: "Alat tidak ditemukan. Coba nama format, misalnya PDF atau Excel.",
   menuCategories: {
     merge: "Gabungkan", convertFromPdf: "Konversi dari PDF", convertToPdf: "Konversi ke PDF", documents: "Dokumen & teks", ebooks: "E-book", media: "Audio & video", ocr: "OCR"
   },

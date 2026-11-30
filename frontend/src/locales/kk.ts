@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const kk = {
   navMerge: "БІРІКТІРУ", navConvert: "ТҮРЛЕНДІРУ", navOcr: "OCR",
   navAllTools: "Барлық құралдар",
+  searchLabel: "Құралдарды іздеу", searchPlaceholder: "Құрал немесе пішім атауы",
+  searchEmpty: "Ештеңе табылмады. Пішім атауын жазып көріңіз, мысалы PDF немесе Excel.",
   menuCategories: {
     merge: "Біріктіру", convertFromPdf: "PDF-тен түрлендіру", convertToPdf: "PDF-ке түрлендіру", documents: "Құжаттар және мәтін", ebooks: "Электронды кітаптар", media: "Аудио және бейне", ocr: "OCR"
   },

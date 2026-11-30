@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ko = {
   navMerge: "병합", navConvert: "변환", navOcr: "OCR",
   navAllTools: "모든 도구",
+  searchLabel: "도구 검색", searchPlaceholder: "도구 또는 형식 이름",
+  searchEmpty: "찾은 도구가 없습니다. PDF나 Excel 같은 형식 이름으로 검색해 보세요.",
   menuCategories: {
     merge: "병합", convertFromPdf: "PDF에서 변환", convertToPdf: "PDF로 변환", documents: "문서 및 텍스트", ebooks: "전자책", media: "오디오 및 비디오", ocr: "OCR"
   },

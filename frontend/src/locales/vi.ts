@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const vi = {
   navMerge: "GỘP", navConvert: "CHUYỂN ĐỔI", navOcr: "OCR",
   navAllTools: "Tất cả công cụ",
+  searchLabel: "Tìm công cụ", searchPlaceholder: "Tên công cụ hoặc định dạng",
+  searchEmpty: "Không tìm thấy công cụ nào. Hãy thử tên định dạng, ví dụ PDF hoặc Excel.",
   menuCategories: {
     merge: "Gộp tệp", convertFromPdf: "Chuyển đổi từ PDF", convertToPdf: "Chuyển đổi sang PDF", documents: "Tài liệu & văn bản", ebooks: "Sách điện tử", media: "Âm thanh & video", ocr: "OCR"
   },

@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ky = {
   navMerge: "БИРИКТИРҮҮ", navConvert: "КОНВЕРТТӨӨ", navOcr: "OCR",
   navAllTools: "Бардык куралдар",
+  searchLabel: "Куралдарды издөө", searchPlaceholder: "Курал же формат аталышы",
+  searchEmpty: "Эч нерсе табылган жок. Формат аталышын жазып көрүңүз, мисалы PDF же Excel.",
   menuCategories: {
     merge: "Бириктирүү", convertFromPdf: "PDF'тен конвертациялоо", convertToPdf: "PDF'ке конвертациялоо", documents: "Документтер жана текст", ebooks: "Электрондук китептер", media: "Аудио жана видео", ocr: "OCR"
   },

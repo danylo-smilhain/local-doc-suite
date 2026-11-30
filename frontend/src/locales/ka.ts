@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const ka = {
   navMerge: "გაერთიანება", navConvert: "კონვერტაცია", navOcr: "OCR",
   navAllTools: "ყველა ხელსაწყო",
+  searchLabel: "ხელსაწყოების ძებნა", searchPlaceholder: "ხელსაწყოს ან ფორმატის სახელი",
+  searchEmpty: "ხელსაწყო ვერ მოიძებნა. სცადეთ ფორმატის სახელი, მაგალითად PDF ან Excel.",
   menuCategories: {
     merge: "გაერთიანება", convertFromPdf: "PDF-დან გადაყვანა", convertToPdf: "PDF-ში გადაყვანა", documents: "დოკუმენტები და ტექსტი", ebooks: "ელწიგნები", media: "აუდიო და ვიდეო", ocr: "OCR"
   },

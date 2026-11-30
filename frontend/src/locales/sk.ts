@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const sk = {
   navMerge: "ZLÚČIŤ", navConvert: "KONVERTOVAŤ", navOcr: "OCR",
   navAllTools: "Všetky nástroje",
+  searchLabel: "Hľadať nástroje", searchPlaceholder: "Názov nástroja alebo formátu",
+  searchEmpty: "Nenašli sa žiadne nástroje. Skúste názov formátu, napríklad PDF alebo Excel.",
   menuCategories: {
     merge: "Zlúčenie", convertFromPdf: "Prevod z PDF", convertToPdf: "Prevod do PDF", documents: "Dokumenty a text", ebooks: "E-knihy", media: "Audio a video", ocr: "OCR"
   },

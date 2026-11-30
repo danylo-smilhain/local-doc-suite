@@ -313,3 +313,54 @@ describe('language', () => {
     expect(screen.queryByText('Every tool you need to work with documents locally')).toBeNull();
   });
 });
+
+describe('tool search', () => {
+  const openSearch = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Search tools' }));
+    return screen.getByRole('searchbox', { name: 'Search tools' });
+  };
+
+  it('opens from the magnifying glass, lists the matches and starts the one picked', () => {
+    const { container } = render(createElement(App));
+    const box = openSearch();
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: 'merge xlsx' } });
+    const results = screen.getByRole('list', { name: 'Search tools' });
+    expect(within(results).getAllByRole('button').map((b) => b.textContent)).toEqual(
+      [expect.stringContaining('Merge XLSX'), expect.stringContaining('Merge XLS')]);
+    fireEvent.click(within(results).getByRole('button', { name: /Merge XLSX/ }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Merge XLSX' })).toBeTruthy();
+    expect(container.querySelector('#tool-search')).toBeNull();
+  });
+
+  it('starts the best match on Enter', () => {
+    render(createElement(App));
+    const box = openSearch();
+    fireEvent.change(box, { target: { value: 'pdf word' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(screen.getByRole('heading', { level: 2, name: 'PDF to Word (No OCR)' })).toBeTruthy();
+  });
+
+  it('says what to try when nothing matches', () => {
+    render(createElement(App));
+    fireEvent.change(openSearch(), { target: { value: 'zzqx' } });
+    expect(screen.getByText('No tools found. Try a format name, such as PDF or Excel.')).toBeTruthy();
+  });
+
+  it('closes on Escape and gives focus back to the magnifying glass', () => {
+    render(createElement(App));
+    openSearch();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search tools' }));
+  });
+
+  it('searches in the interface language', async () => {
+    render(createElement(App));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'uk' } });
+    await waitFor(() => expect(document.documentElement.lang).toBe('uk'));
+    fireEvent.click(screen.getByRole('button', { name: 'Пошук інструментів' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'обєднати pdf' } });
+    expect(screen.getAllByRole('button', { name: /Об'єднати PDF/ }).length).toBeGreaterThan(0);
+  });
+});

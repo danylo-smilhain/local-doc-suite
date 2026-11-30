@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const hy = {
   navMerge: "ՄԻԱՎՈՐԵԼ", navConvert: "ՓՈԽԱՐԿԵԼ", navOcr: "OCR",
   navAllTools: "Բոլոր գործիքները",
+  searchLabel: "Որոնել գործիքներ", searchPlaceholder: "Գործիքի կամ ձևաչափի անուն",
+  searchEmpty: "Գործիքներ չեն գտնվել։ Փորձեք ձևաչափի անուն, օրինակ՝ PDF կամ Excel։",
   menuCategories: {
     merge: "Միավորում", convertFromPdf: "Փոխարկում PDF-ից", convertToPdf: "Փոխարկում PDF-ի", documents: "Փաստաթղթեր և տեքստ", ebooks: "Էլ. գրքեր", media: "Աուդիո և վիդեո", ocr: "OCR"
   },

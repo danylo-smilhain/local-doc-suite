@@ -22,6 +22,10 @@ docker compose up --build
 
 Then open http://127.0.0.1
 
+To find a tool, click the magnifying glass in the menu and type words of
+its name or description, in the interface language or in English, or a
+format or program name (DOCX, Word, Excel...). Enter opens the best match.
+
 ## Supported file formats
 
 Taken from the backend routing table (`backend/app/convert.py`) and the

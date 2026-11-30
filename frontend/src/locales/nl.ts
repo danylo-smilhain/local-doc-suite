@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const nl = {
   navMerge: "SAMENVOEGEN", navConvert: "CONVERTEREN", navOcr: "OCR",
   navAllTools: "Alle tools",
+  searchLabel: "Tools zoeken", searchPlaceholder: "Naam van tool of formaat",
+  searchEmpty: "Geen tools gevonden. Probeer een formaatnaam, zoals PDF of Excel.",
   menuCategories: {
     merge: "Samenvoegen", convertFromPdf: "Converteren van PDF", convertToPdf: "Converteren naar PDF", documents: "Documenten en tekst", ebooks: "E-books", media: "Audio en video", ocr: "OCR"
   },

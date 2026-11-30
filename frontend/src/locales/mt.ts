@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const mt = {
   navMerge: "GĦAQQAD", navConvert: "IKKONVERTI", navOcr: "OCR",
   navAllTools: "L-għodod kollha",
+  searchLabel: "Fittex għodod", searchPlaceholder: "Isem l-għodda jew tal-format",
+  searchEmpty: "Ma nstabet l-ebda għodda. Ipprova isem ta' format, bħal PDF jew Excel.",
   menuCategories: {
     merge: "Għaqqad", convertFromPdf: "Ikkonverti minn PDF", convertToPdf: "Ikkonverti għal PDF", documents: "Dokumenti u test", ebooks: "Kotba elettroniċi", media: "Awdjo u vidjo", ocr: "OCR"
   },

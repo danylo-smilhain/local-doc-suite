@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const lt = {
   navMerge: "SUJUNGTI", navConvert: "KONVERTUOTI", navOcr: "OCR",
   navAllTools: "Visi įrankiai",
+  searchLabel: "Ieškoti įrankių", searchPlaceholder: "Įrankio ar formato pavadinimas",
+  searchEmpty: "Įrankių nerasta. Pabandykite formato pavadinimą, pvz., PDF arba Excel.",
   menuCategories: {
     merge: "Sujungimas", convertFromPdf: "Konvertuoti iš PDF", convertToPdf: "Konvertuoti į PDF", documents: "Dokumentai ir tekstas", ebooks: "El. knygos", media: "Garso ir vaizdo įrašai", ocr: "OCR"
   },

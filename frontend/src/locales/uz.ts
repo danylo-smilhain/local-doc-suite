@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const uz = {
   navMerge: "BIRLASHTIRISH", navConvert: "KONVERTATSIYA", navOcr: "OCR",
   navAllTools: "Barcha vositalar",
+  searchLabel: "Vositalarni qidirish", searchPlaceholder: "Vosita yoki format nomi",
+  searchEmpty: "Hech narsa topilmadi. Format nomini kiritib koʻring, masalan PDF yoki Excel.",
   menuCategories: {
     merge: "Birlashtirish", convertFromPdf: "PDF dan konvertatsiya", convertToPdf: "PDF ga konvertatsiya", documents: "Hujjatlar va matn", ebooks: "E-kitoblar", media: "Audio va video", ocr: "OCR"
   },

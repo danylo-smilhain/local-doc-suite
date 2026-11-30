@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const sq = {
   navMerge: "BASHKO", navConvert: "KONVERTO", navOcr: "OCR",
   navAllTools: "Të gjitha mjetet",
+  searchLabel: "Kërko mjete", searchPlaceholder: "Emri i mjetit ose i formatit",
+  searchEmpty: "Nuk u gjet asnjë mjet. Provoni emrin e një formati, si PDF ose Excel.",
   menuCategories: {
     merge: "Bashkimi", convertFromPdf: "Konvertimi nga PDF", convertToPdf: "Konvertimi në PDF", documents: "Dokumente dhe tekst", ebooks: "E-libra", media: "Audio dhe video", ocr: "OCR"
   },

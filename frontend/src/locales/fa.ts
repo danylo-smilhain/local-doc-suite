@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const fa = {
   navMerge: "ادغام", navConvert: "تبدیل", navOcr: "OCR",
   navAllTools: "همه ابزارها",
+  searchLabel: "جستجوی ابزار", searchPlaceholder: "نام ابزار یا قالب",
+  searchEmpty: "ابزاری پیدا نشد. نام یک قالب را امتحان کنید، مثلاً PDF یا Excel.",
   menuCategories: {
     merge: "ادغام", convertFromPdf: "تبدیل از PDF", convertToPdf: "تبدیل به PDF", documents: "اسناد و متن", ebooks: "کتاب‌های الکترونیکی", media: "صوت و ویدیو", ocr: "OCR"
   },

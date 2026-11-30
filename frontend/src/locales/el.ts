@@ -4,6 +4,8 @@ import type { Messages } from './en';
 const el = {
   navMerge: "ΣΥΓΧΩΝΕΥΣΗ", navConvert: "ΜΕΤΑΤΡΟΠΗ", navOcr: "OCR",
   navAllTools: "Όλα τα εργαλεία",
+  searchLabel: "Αναζήτηση εργαλείων", searchPlaceholder: "Όνομα εργαλείου ή μορφής",
+  searchEmpty: "Δεν βρέθηκαν εργαλεία. Δοκιμάστε ένα όνομα μορφής, π.χ. PDF ή Excel.",
   menuCategories: {
     merge: "Συγχώνευση", convertFromPdf: "Μετατροπή από PDF", convertToPdf: "Μετατροπή σε PDF", documents: "Έγγραφα και κείμενο", ebooks: "Ηλεκτρονικά βιβλία", media: "Ήχος και βίντεο", ocr: "OCR"
   },
