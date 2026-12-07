@@ -1181,6 +1181,60 @@ def wide_gamut_icc() -> bytes:
     return header + table + data
 
 
+TYPESET_LIGATURE_WORD = "profile"
+TYPESET_SHARED = "non\u00a0breaking soft\u00adly well-set"      # no-break space and soft hyphen: the glyphs of " " and "-"
+TYPESET_HIDDEN = "Hidden words a search finds"
+
+
+def _typeset_extras(doc, page, roman: bytes) -> None:
+    """What printers' PDFs carry and insert_text does not make: a ligature
+    (one glyph read as "fi"), a simple font whose encoding draws two
+    characters with one glyph, and invisible text (a scan's OCR layer)."""
+    import fitz
+    font = fitz.Font(fontbuffer=roman)
+    gids = [font.has_glyph(ord(c)) for c in "pro"] + [font.has_glyph(0xFB01)] + [font.has_glyph(ord(c)) for c in "le"]
+    fonts = {f[4]: f[0] for f in page.get_fonts()}
+    lig = "".join(f"{g:04x}" for g in gids)
+    ops = f"q BT /rm 11 Tf 1 0 0 1 300 520 Tm <{lig}> Tj ET Q\n"
+    kind, value = doc.xref_get_key(fonts["rm"], "ToUnicode")      # the ligature reads as its letters
+    cmap = int(value.split()[0])
+    doc.update_stream(cmap, doc.xref_stream(cmap).replace(
+        b"endcmap", f"1 beginbfchar\n<{gids[3]:04x}> <00660069>\nendbfchar\nendcmap".encode(), 1))
+    ttf = fitz.Font(fontfile=DEJAVU)
+    widths = " ".join(str(round(ttf.glyph_advance(ord(bytes([c]).decode("cp1252", "replace"))) * 1000))
+                      for c in range(32, 256))
+    program = doc.get_new_xref()
+    doc.update_object(program, "<< >>")
+    doc.update_stream(program, Path(DEJAVU).read_bytes())
+    descriptor = doc.get_new_xref()
+    doc.update_object(descriptor, f"<< /Type /FontDescriptor /FontName /DejaVuSansWin /Flags 32 /FontBBox [-1021 -463 1793 1232] "
+                                  f"/ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 729 /StemV 80 /FontFile2 {program} 0 R >>")
+    spoken = doc.get_new_xref()      # what each code reads as: the codes of "space" and "hyphen" read apart
+    doc.update_object(spoken, "<< >>")
+    pairs = "".join(f"<{c:02x}> <{ord(bytes([c]).decode('cp1252', 'replace')):04x}>\n" for c in range(32, 256))
+    doc.update_stream(spoken, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Win def "
+                               "1 begincodespacerange <00> <ff> endcodespacerange\n"
+                               f"224 beginbfchar\n{pairs}endbfchar\nendcmap CMapName currentdict /CMap defineresource pop end end").encode())
+    simple = doc.get_new_xref()
+    doc.update_object(simple, f"<< /Type /Font /Subtype /TrueType /BaseFont /DejaVuSansWin /FirstChar 32 /LastChar 255 "
+                              f"/Widths [{widths}] /Encoding /WinAnsiEncoding /FontDescriptor {descriptor} 0 R "
+                              f"/ToUnicode {spoken} 0 R >>")
+    holder, key = page.xref, "Resources"
+    for part in ("Resources", "Font"):      # each may be an object of its own
+        kind, value = doc.xref_get_key(holder, part if holder != page.xref or part == "Resources" else key)
+        if kind == "xref":
+            holder, key = int(value.split()[0]), None
+        else:
+            key = part if key is None else f"{key}/{part}" if part != "Resources" else part
+    doc.xref_set_key(holder, f"{key}/win" if key else "win", f"{simple} 0 R")
+    shared = TYPESET_SHARED.encode("cp1252").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    octal = "".join(chr(c) if 32 <= c < 127 else f"\\{c:03o}" for c in shared)
+    ops += f"q BT /win 11 Tf 1 0 0 1 60 560 Tm ({octal}) Tj ET Q\n"
+    ops += f"q BT 3 Tr /rm 11 Tf 1 0 0 1 60 600 Tm <{''.join(f'{font.has_glyph(ord(c)):04x}' for c in TYPESET_HIDDEN)}> Tj ET Q\n"
+    xref = page.get_contents()[-1]
+    doc.update_stream(xref, doc.xref_stream(xref) + ops.encode())
+
+
 def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
     """A book typeset as a printer's PDF is: its fonts embedded (a CFF serif
     in roman, bold and italic, a TrueType sans), coloured text, a rule, a
@@ -1222,6 +1276,7 @@ def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
         page.insert_image(fitz.Rect(60, y + 20, 150, y + 80), stream=picture.getvalue())
         photo_xref = page.insert_image(fitz.Rect(170, y + 20, 260, y + 80), stream=photo.getvalue())
         doc.xref_set_key(photo_xref, "ColorSpace", f"[/ICCBased {profile} 0 R]")
+    _typeset_extras(doc, doc[0], fonts["rm"])
     doc.set_toc([[1, "Chapter 1", 1], [2, "Inside", 2], [1, "Chapter 3", 3]][:TYPESET_PAGES])
     doc.set_metadata({"title": TYPESET_TITLE, "author": BOOK_AUTHOR})
     doc.save(str(path))

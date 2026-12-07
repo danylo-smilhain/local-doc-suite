@@ -8,9 +8,8 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 import fitz
-import numpy as np
-
 import fixtures as fx
+import numpy as np
 
 OPF = "{http://www.idpf.org/2007/opf}"
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -77,7 +76,7 @@ def test_pdf_to_epub_keeps_the_text_as_text_in_the_pdf_s_own_fonts(api, files):
     first = plain(page_part(parts, spine_pages(parts)[0]))
     assert "Office fittings are typeset by hand with care," in first
     fonts = [i for i in opf_of(parts).iter(f"{OPF}item") if i.get("media-type", "").startswith("font/")]
-    assert len(fonts) == 4      # roman, bold, italic, sans; Helvetica is not in the file
+    assert len(fonts) == 5      # roman, bold, italic, sans twice (CID and simple); Helvetica is not in the file
     families = re.findall(r'<text [^>]*font-family="([^"]+)"', page_part(parts, spine_pages(parts)[0]))
     book_fonts = {i.get("id") for i in fonts}
     assert sum(f in book_fonts for f in families) == len(families) - 1      # all but the Helvetica line
@@ -175,3 +174,105 @@ def test_a_picture_keeps_its_colour_profile(api, files):
     pictures = [Image.open(io.BytesIO(base64.b64decode(re.sub(r"\s", "", b64))))
                 for b64 in re.findall(r"data:image/jpeg;base64,([^\"]+)", page_part(parts, spine_pages(parts)[0]))]
     assert [p.info.get("icc_profile") for p in pictures] == [fx.wide_gamut_icc()]
+
+
+def traced(page) -> dict[str, list]:
+    """Each traced span's text -> (its glyphs, its kind: 3 is invisible)."""
+    return {"".join(chr(c[0]) for c in s["chars"]): ([c[1] for c in s["chars"]], s["type"]) for s in page.get_texttrace()}
+
+
+def test_a_ligature_reads_as_its_letters_and_is_drawn_as_one_glyph(api, files):
+    """In the book the word is text a reader can find; its font makes the
+    ligature again (liga); the PDF made back draws the ligature glyph."""
+    from fontTools.ttLib import TTFont
+    _, data = api.roundtrip(fx.typeset_pdf(files), "epub")
+    parts = epub_parts(data)
+    page = page_part(parts, spine_pages(parts)[0])
+    assert fx.TYPESET_LIGATURE_WORD in plain(re.sub(r"</?tspan[^>]*>", "", page))      # a reader reads on across pieces
+    family = re.search(r'font-family="([^"]+)"[^>]*><tspan[^>]*>profi</tspan>', page).group(1)
+    font = TTFont(io.BytesIO(next(parts[n] for n in parts if f"fonts/{family}." in n)))
+    ligatures = {(first, *lig.Component) for look in font["GSUB"].table.LookupList.Lookup
+                 for sub in look.SubTable for first, ligs in sub.ligatures.items() for lig in ligs}
+    assert ("f", "i") in ligatures
+    back = back_to_pdf(api, files, fx.typeset_pdf(files))
+    glyphs, _ = traced(back[0])[fx.TYPESET_LIGATURE_WORD]
+    assert glyphs.count(-1) == 1      # "fi" is one glyph read as two letters
+
+
+def test_one_glyph_drawn_for_two_characters_reads_as_each(api, files):
+    """A no-break space drawn with the space's glyph, a soft hyphen with
+    the hyphen's: the PDF made back still reads them apart."""
+    back = back_to_pdf(api, files, fx.typeset_pdf(files))
+    assert fx.TYPESET_SHARED in back[0].get_text().splitlines()
+
+
+def test_invisible_text_stays_invisible_and_found(api, files):
+    back = back_to_pdf(api, files, fx.typeset_pdf(files))
+    _, kind = traced(back[0])[fx.TYPESET_HIDDEN]
+    assert kind == 3
+
+
+def test_a_pdf_without_bookmarks_still_has_a_table_of_contents(api, files):
+    _, data = api.roundtrip(fx.text_pdf(files), "epub")
+    assert len(nav_titles(epub_parts(data))) == 1
+
+
+def test_the_cover_is_the_first_page(api, files):
+    from PIL import Image
+    source = fitz.open(fx.typeset_pdf(files))
+    _, data = api.roundtrip(fx.typeset_pdf(files), "epub")
+    parts = epub_parts(data)
+    href = next(i.get("href") for i in opf_of(parts).iter(f"{OPF}item") if "cover-image" in (i.get("properties") or ""))
+    cover = Image.open(io.BytesIO(next(parts[n] for n in parts if n.endswith("/" + href)))).convert("L")
+    first = source[0].get_pixmap(dpi=72, colorspace=fitz.csGRAY)
+    small = np.asarray(cover.resize((first.width, first.height)), int)
+    assert np.abs(small - np.frombuffer(first.samples, np.uint8).reshape(first.height, first.width)).mean() < 8
+
+
+def test_words_come_back_the_same(api, files):
+    """Copying text out of the PDF made back gives the same words."""
+    source = fitz.open(fx.typeset_pdf(files))
+    back = back_to_pdf(api, files, fx.typeset_pdf(files))
+    for old, new in zip(source, back):
+        assert [w[4] for w in new.get_text("words")] == [w[4] for w in old.get_text("words")]
+
+
+def test_each_letter_s_box_is_as_wide_as_it_was(api, files):
+    """A viewer highlights a selection by the letters' boxes and copies a
+    space where letters stand apart: the widths come back with the fonts."""
+    source = fitz.open(fx.typeset_pdf(files))
+    back = back_to_pdf(api, files, fx.typeset_pdf(files))
+
+    def widths(page):
+        """(character, point) -> width, for the fonts the file carries."""
+        return {(c["c"], round(c["origin"][0], 1), round(c["origin"][1], 1)): c["bbox"][2] - c["bbox"][0]
+                for b in page.get_text("rawdict")["blocks"] for line in b.get("lines", [])
+                for s in line["spans"] if "Helvetica" not in s["font"] for c in s["chars"] if not c["c"].isspace()}
+
+    for old, new in zip(source, back):
+        old_w, new_w = widths(old), widths(new)
+        assert old_w.keys() <= new_w.keys()
+        off = max(abs(new_w[k] - w) for k, w in old_w.items())
+        assert off < 0.1, off
+
+
+def test_a_reader_advances_each_letter_as_the_pdf_does(api, files):
+    """A reader sets a glyph that has no x of its own, and highlights a
+    selection, by the font's advance widths: the book's fonts carry the PDF's."""
+    from fontTools.ttLib import TTFont
+    source = fitz.open(fx.typeset_pdf(files))
+    _, data = api.roundtrip(fx.typeset_pdf(files), "epub")
+    parts = epub_parts(data)
+    names = {f[3]: f[0] for f in source[0].get_fonts() if f[1] != "n/a"}
+    checked = 0
+    for name in ("Nimbus Roman Regular", "Nimbus Roman Bold"):
+        pdf_font = fitz.Font(fontbuffer=source.extract_font(names[name])[3])
+        book = next(TTFont(io.BytesIO(parts[n])) for n in parts if "/fonts/" in n
+                    and TTFont(io.BytesIO(parts[n]))["name"].getDebugName(1) == name)
+        cmap, em = book.getBestCmap(), book["head"].unitsPerEm
+        for char in "Chapter1Office":
+            if ord(char) in cmap:
+                advance = book["hmtx"][cmap[ord(char)]][0] / em
+                assert abs(advance - pdf_font.glyph_advance(ord(char))) < 0.002, (name, char)
+                checked += 1
+    assert checked > 10

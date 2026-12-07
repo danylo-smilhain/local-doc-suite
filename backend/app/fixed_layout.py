@@ -232,15 +232,40 @@ def _sfnt(ext: str, data: bytes, cmap: dict[int, int], ligatures: dict[int, list
     return None
 
 
+def _aliases(doc: fitz.Document, xref: int) -> set[str]:
+    """Every name a PDF font goes by: its BaseFont, its descendant's, its
+    descriptor's FontName (the name its program gives itself)."""
+    names = set()
+    objects = [xref]
+    kind, value = doc.xref_get_key(xref, "DescendantFonts")
+    if kind == "array":
+        objects += [int(n) for n in re.findall(r"(\d+)\s+0\s+R", value)]
+    elif kind == "xref":
+        objects += [int(n) for n in re.findall(r"(\d+)\s+0\s+R", doc.xref_object(int(value.split()[0])))]
+    for obj in list(objects):
+        kind, value = doc.xref_get_key(obj, "FontDescriptor")
+        if kind == "xref":
+            objects.append(int(value.split()[0]))
+    for obj in objects:
+        for key in ("BaseFont", "FontName"):
+            kind, value = doc.xref_get_key(obj, key)
+            if kind == "name":
+                names.add(_key(value.lstrip("/")))
+    return names
+
+
 class Fonts:
     """The book fonts of one PDF, and which code each glyph is written as."""
 
     def __init__(self, doc: fitz.Document):
         self.programs: dict[str, tuple[int, str, str]] = {}      # key -> (xref, ext, name)
+        self.aliases: dict[str, str] = {}                        # any name the font goes by -> key
         for page in doc:
             for xref, ext, _type, base, *_ in page.get_fonts():
                 if ext in ("cff", "cid", "ttf", "otf") and _key(base) not in self.programs:
                     self.programs[_key(base)] = (xref, ext, base.split("+")[-1])
+                    for alias in _aliases(doc, xref):
+                        self.aliases.setdefault(alias, _key(base))
         self.cmaps: dict[str, dict[int, int]] = {}       # key -> unicode -> gid (codes may share a glyph)
         self.private: dict[tuple[str, int], int] = {}    # (key, gid) -> a private code, for a glyph no character names
         self.ligatures: dict[str, dict[int, tuple[int, ...]]] = {}      # key -> ligature gid -> its letters
@@ -289,13 +314,10 @@ class Fonts:
         return code if self.cmaps.get(key, {}).get(code) == gid else self.private[(key, gid)]
 
     def key(self, name: str) -> str:
-        """A traced span's font as get_fonts names it: the trace may leave
-        off the style (DejaVuSans for "DejaVu Sans Book")."""
+        """A traced span's font as get_fonts names it. The trace names the
+        font as its program does (DejaVuSans for "DejaVu Sans Book")."""
         key = _key(name)
-        if key in self.programs:
-            return key
-        longer = [k for k in self.programs if k.startswith(key)]
-        return longer[0] if len(longer) == 1 else key
+        return key if key in self.programs else self.aliases.get(key, key)
 
     def spelled(self, key: str, codes: list[int]) -> bool:
         """The font has a glyph of its own for each letter of the ligature."""
@@ -665,16 +687,13 @@ def _font_faces(css: str, base: str, z: zipfile.ZipFile) -> dict[str, bytes]:
 
 
 def read_fixed_epub(path: str) -> FixedBook | None:
-    """The book's pages, if it is a fixed-layout book drawn in SVG pages;
-    None for any other EPUB."""
+    """The book's pages, if every page is drawn in SVG (a fixed-layout book
+    as pdf_to_fixed_epub writes it); None for any other EPUB."""
     with zipfile.ZipFile(path) as z:
         opf_path = _opf_path(z)
         base = posixpath.dirname(opf_path)
         opf = ET.fromstring(z.read(opf_path))
         o = f"{{{OPF_NS}}}"
-        layout = [m.text for m in opf.iter(f"{o}meta") if m.get("property") == "rendition:layout"]
-        if layout != ["pre-paginated"]:
-            return None
         items = {i.get("id"): i for i in opf.iter(f"{o}item")}
         spine = [items[r.get("idref")].get("href") for r in opf.iter(f"{o}itemref") if r.get("idref") in items]
         pages = []
