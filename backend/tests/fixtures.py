@@ -1011,3 +1011,110 @@ def word_look(directory: Path, name: str, look: str, words: str, local_ids: bool
     path = directory / name
     doc.save(str(path))
     return path
+
+
+BOOK_TITLE, BOOK_AUTHOR = "Small Book: A Test", "Ann Author"
+BOOK_HEADER = "SMALL BOOK"      # the running header of every text page
+# each paragraph as printed: lines, and (text, font) runs within a line
+BOOK_PAGES = [
+    [("h1", "Chapter 1: Getting Started"), ("h2", "First steps"),
+     ("p", ["This paragraph runs over two lines and", "keeps going until the very end."]),
+     ("p", ["A word split at the end of a line: con-", "version, which a book must join again."]),
+     ("p", [[("Some text is ", "helv"), ("important", "hebo"), (" and some is ", "helv"), ("leaning", "heit"), (".", "helv")]]),
+     ("p", ["The last paragraph of this page goes on to a \"quote\""]),
+     ("notes", ["First note on the page.", "Second note on the page."])],
+    [("p", ["that runs onto the next page and ends here."]), ("img", None),
+     ("p", ["A word that keeps its hyphen at a line end is well-", "known to typesetters."]),
+     ("p", ["After the picture comes more text."])],
+    [("h1", "Chapter 2: Going Further"), ("h2", "Next steps"),
+     ("p", ["The second chapter has a paragraph too."])],
+    # front or back matter: the running header carries a roman page number
+    [("header", "AFTERWORD | ix"),
+     # one printed line read as pieces: words spread by justification, a contents row
+     ("row", ["Words", "set", "far", "apart."]), ("row", ["Further reading", "117"]),
+     ("p", ["The afterword is short but its paragraph"])],
+    # a running title met once, beside the page number as a piece of its own
+    [("header", [(60, "x |"), (75, "NOTES ON SOURCES")]), ("p", ["does run over a page break as well."])],
+    # two columns side by side: each is read to its end before the other
+    [("columns", (["Left column first line", "left column second line."],
+                  ["Right column first line", "right column second line."]))],
+]
+
+
+def book_pdf(directory: Path, name: str = "book.pdf", soft_hyphens: bool = False) -> Path:
+    """A small book as publishers' PDFs are: a picture-only cover, a title
+    page, chapters and sections in the bookmarks, a running header and a page
+    number on every text page, paragraphs broken into lines (one with a
+    hyphenated word, one running onto the next page), bold and italic words
+    and a picture, the title and author in the metadata. soft_hyphens: words
+    broken by the typesetter end their line in a soft hyphen (as InDesign
+    writes them), so a hyphen at a line end is the word's own: well-known."""
+    import io
+
+    import fitz
+    from PIL import Image, ImageDraw
+    path = directory / name
+    doc = fitz.open()
+    cover = io.BytesIO()
+    art = Image.new("RGB", (420, 595), (40, 70, 140))
+    ImageDraw.Draw(art).rectangle((60, 200, 360, 320), fill=(240, 200, 60))
+    art.save(cover, "PNG")
+    doc.new_page(width=420, height=595).insert_image(fitz.Rect(0, 0, 420, 595), stream=cover.getvalue())
+    title = doc.new_page(width=420, height=595)
+    title.insert_text((60, 200), BOOK_TITLE, fontsize=20, fontname="hebo")
+    title.insert_text((60, 240), BOOK_AUTHOR, fontsize=12)
+    picture = io.BytesIO()
+    Image.new("RGB", (120, 60), (200, 40, 40)).save(picture, "PNG")
+    for number, items in enumerate(BOOK_PAGES, start=3):
+        page = doc.new_page(width=420, height=595)
+        header = dict(items).get("header")
+        for x, text in header if isinstance(header, list) else [(60, header or BOOK_HEADER)]:
+            page.insert_text((x, 30), text, fontsize=8)
+        if not header:
+            page.insert_text((205, 575), str(number), fontsize=8)
+        y = 80
+        for kind, content in items:
+            if kind == "header":
+                continue
+            if kind == "notes":      # footnotes in small type at the foot, each after a raised number
+                for n, note in enumerate(content, start=1):
+                    page.insert_text((60, 520 + 12 * n - 3), str(n), fontsize=5)
+                    page.insert_text((64, 520 + 12 * n), note, fontsize=8)
+                continue
+            if kind == "row":
+                for x, word in zip(range(60, 400, 90), content):
+                    page.insert_text((x if word != "117" else 340, y), word, fontsize=11)
+                y += 24
+                continue
+            if kind == "columns":
+                for x, column in zip((60, 230), content):
+                    page.insert_textbox(fitz.Rect(x, y, x + 150, y + 60), "\n".join(column), fontsize=11)
+                continue
+            if kind in ("h1", "h2"):
+                size = 16 if kind == "h1" else 13
+                page.insert_text((60, y), content, fontsize=size, fontname="hebo")
+                y += size * 2
+            elif kind == "img":
+                page.insert_image(fitz.Rect(60, y, 180, y + 60), stream=picture.getvalue())
+                y += 80
+            else:
+                plain_font = "helv"
+                if soft_hyphens:      # an embedded font keeps U+00AD when read back; base 14 fonts do not
+                    page.insert_font(fontname="dv", fontfile=DEJAVU)
+                    plain_font = "dv"
+                    content = [ln.replace("con-", "con\u00ad") if isinstance(ln, str) else ln for ln in content]
+                for line in content:
+                    x = 60
+                    for text, font in ([(line, plain_font)] if isinstance(line, str) else line):
+                        page.insert_text((x, y), text, fontsize=11, fontname=font)
+                        x += (fitz.Font(fontfile=DEJAVU).text_length(text, fontsize=11) if font == "dv"
+                              else fitz.get_text_length(text, fontname=font, fontsize=11))
+                    y += 14
+                y += 10
+    doc.set_toc([[1, "Cover", 1], [1, "Title page", 2], [1, "Chapter 1: Getting Started", 3],
+                 [2, "First steps", 3], [1, "Chapter 2: Going Further", 5], [2, "Next steps", 5],
+                 [1, "Afterword", 6]])
+    doc.set_metadata({"title": BOOK_TITLE, "author": BOOK_AUTHOR})
+    doc.save(str(path))
+    doc.close()
+    return path

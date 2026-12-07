@@ -46,6 +46,7 @@ from app.pdf_flow import (
     pdf_ocr_to_docx,
     pdf_textlayer_to_docx,
 )
+from app.pdf_book import pdf_to_ebook
 from app.pdf_layout import pdf_layout_to_docx
 from app.telegram import is_telegram_export, telegram_html_to_md
 from app.txt import convert_txt_to_md, txt_file_to_md
@@ -186,6 +187,12 @@ def pdf_pptx(job: Job) -> None:
     job.outcome.engine = "pymupdf"
     if ocr_ran:
         job.outcome.ocr_mode = "tesseract"
+
+
+def pdf_ebook(job: Job) -> None:
+    """PDF -> EPUB / FB2: the book read into HTML (app/pdf_book.py), then pandoc."""
+    pdf_to_ebook(job.in_path, job.out_path, job.out_ext)
+    job.outcome.engine = "pymupdf+pandoc"
 
 
 def pdf_to_text(job: Job) -> None:
@@ -466,6 +473,8 @@ SINGLE: dict[tuple[str, str], Handler] = {
     ("pdf", "txt"): pdf_to_text,
     ("pdf", "md"): pdf_to_text,
     ("pdf", "pptx"): pdf_pptx,
+    ("pdf", "epub"): pdf_ebook,
+    ("pdf", "fb2"): pdf_ebook,
     ("pdf", ANY): pandoc_default,
     ("txt", "md"): txt_to_md,
     ("txt", ANY): txt_via_md,

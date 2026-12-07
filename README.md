@@ -41,6 +41,7 @@ TIF/TIFF, BMP, GIF, WebP, camera RAW/DNG.
 | --- | --- | --- |
 | PDF | DOCX (layout or flow), DOCX with OCR | PyMuPDF / pdf2docx, Tesseract |
 | PDF | TXT, MD | PyMuPDF text layer, OCR when the layer is broken |
+| PDF | EPUB, FB2: an e-book that reflows: paragraphs whole (line breaks, hyphenation and page breaks mended), chapters and the table of contents from the bookmarks, running headers and page numbers left out, footnotes after their paragraph, bold, italic and pictures kept, the first page as the cover, title and author from the metadata; scanned pages through OCR | PyMuPDF, pandoc, Tesseract |
 | PDF | PPTX: one slide per page: the background (page colour, texture, card) as one locked picture, photos, screenshots, logos, blocks and charts as separate pictures, and the text as editable text boxes; "with OCR" also recognises scans, picture-only slides (NotebookLM / Gemini exports) and damaged text layers, splits their pictures the same way, keeps table cells' text in its cells and reads serif or sans, bold or regular from the letters | PyMuPDF, Tesseract |
 | DOCX, DOC, ODT, RTF, PPTX, PPT, ODP, XLSX, XLS, ODS | PDF | LibreOffice |
 | DOC | DOCX | LibreOffice |
