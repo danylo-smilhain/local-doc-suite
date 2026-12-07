@@ -15,9 +15,14 @@ def test_corrupt_upload_still_succeeds_and_is_logged(api, files, caplog):
     assert records[0].exc_info is not None
 
 
-def test_conversion_failure_is_logged_with_traceback(api, files, caplog):
+def test_conversion_failure_is_logged_with_traceback(api, files, caplog, monkeypatch):
+    import app.pdf_book
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("pandoc died")
+    monkeypatch.setattr(app.pdf_book.pypandoc, "convert_file", broken)
     up = api.upload(fx.text_pdf(files))
     with caplog.at_level(logging.ERROR):
-        res = api.convert(up, "epub")       # known-failing path (pandoc cannot read PDF)
+        res = api.convert(up, "epub")
     assert res.status_code == 500
     assert any(r.exc_info for r in caplog.records if r.levelno >= logging.ERROR)

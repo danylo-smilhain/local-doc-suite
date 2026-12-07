@@ -62,7 +62,12 @@ def test_missing_ffmpeg_is_dependency_missing(api, files, monkeypatch):
     assert "MP4 to MP3" in res.json()["detail"]
 
 
-def test_engine_failure_is_conversion_failed(api, files):
+def test_engine_failure_is_conversion_failed(api, files, monkeypatch):
+    import app.pdf_book
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("pandoc died")
+    monkeypatch.setattr(app.pdf_book.pypandoc, "convert_file", broken)
     res = api.convert(api.upload(fx.text_pdf(files)), "epub")
     assert (res.status_code, code_of(res)) == (500, "CONVERSION_FAILED")
 
