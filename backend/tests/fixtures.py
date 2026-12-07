@@ -1025,7 +1025,9 @@ BOOK_PAGES = [
      ("notes", ["First note on the page.", "Second note on the page."])],
     [("p", ["that runs onto the next page and ends here."]), ("img", None),
      ("p", ["A word that keeps its hyphen at a line end is well-", "known to typesetters."]),
-     ("p", ["After the picture comes more text."])],
+     ("p", ["After the picture comes more text."]),
+     # a list set in two columns: each item is a paragraph of its own
+     ("bullets", [("United Kingdom and Ireland", "www.abc.org.uk"), ("United States", "www.auditedmedia.com")])],
     # a chapter opener over two lines, and a drop cap
     [("h1lines", ["Chapter 2", "Going Further"]), ("h2", "Next steps"),
      ("dropcap", ("T", "he second chapter has a paragraph too."))],
@@ -1090,6 +1092,15 @@ def book_pdf(directory: Path, name: str = "book.pdf", soft_hyphens: bool = False
                     page.insert_text((x if word != "117" else 340, y), word, fontsize=11)
                 y += 24
                 continue
+            if kind == "bullets":
+                page.insert_font(fontname="dv", fontfile=DEJAVU)      # base 14 fonts have no bullet
+                for left, right in content:
+                    page.insert_text((60, y), "\u2022", fontsize=11, fontname="dv")
+                    page.insert_text((72, y), left, fontsize=11)
+                    page.insert_text((230, y), right, fontsize=11)
+                    y += 14
+                y += 10
+                continue
             if kind == "columns":
                 for x, column in zip((60, 230), content):
                     page.insert_textbox(fitz.Rect(x, y, x + 150, y + 60), "\n".join(column), fontsize=11)
@@ -1131,6 +1142,49 @@ def book_pdf(directory: Path, name: str = "book.pdf", soft_hyphens: bool = False
                  [2, "First steps", 3], [1, "Chapter 2: Going Further", 5], [2, "Next steps", 5],
                  [1, "Afterword", 6], [1, "Appendix", 9]])
     doc.set_metadata({"title": BOOK_TITLE, "author": "Author, Ann(Author)"})      # as publishers write it
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+TYPESET_TITLE = "Set in Type"
+TYPESET_PAGES = 3
+
+
+def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
+    """A book typeset as a printer's PDF is: its fonts embedded (a CFF serif
+    in roman, bold and italic, a TrueType sans), coloured text, a rule, a
+    picture, a page of another size, bookmarks; one line is left in a font
+    the PDF does not carry (Helvetica)."""
+    import io
+
+    import fitz
+    from PIL import Image
+    path = directory / name
+    doc = fitz.open()
+    fonts = {"rm": fitz.Font("tiro").buffer, "bf": fitz.Font("tibo").buffer, "it": fitz.Font("tiit").buffer}
+    picture = io.BytesIO()
+    Image.new("RGB", (90, 60), (30, 120, 60)).save(picture, "PNG")
+    for n, (width, height) in enumerate([(432, 648), (432, 648), (360, 540)][:TYPESET_PAGES]):
+        page = doc.new_page(width=width, height=height)
+        for key, buffer in fonts.items():
+            page.insert_font(fontname=key, fontbuffer=buffer)
+        page.insert_font(fontname="sans", fontfile=DEJAVU)
+        page.insert_text((60, 40), f"SET IN TYPE  {n + 1}", fontsize=7, fontname="sans", color=(0.5, 0.1, 0.1))
+        page.draw_line((60, 46), (width - 60, 46), color=(0.2, 0.2, 0.2), width=0.6)
+        y = 90
+        page.insert_text((60, y), f"Chapter {n + 1}", fontsize=18, fontname="bf")
+        y += 30
+        for line in ("Office fittings are typeset by hand with care,",
+                     "and every letter sits where the printer set it."):
+            page.insert_text((60, y), line, fontsize=11, fontname="rm")
+            y += 14
+        page.insert_text((60, y), "A line in italic type.", fontsize=11, fontname="it")
+        y += 14
+        page.insert_text((60, y), "A line in a font the file does not carry.", fontsize=11, fontname="helv")
+        page.insert_image(fitz.Rect(60, y + 20, 150, y + 80), stream=picture.getvalue())
+    doc.set_toc([[1, "Chapter 1", 1], [2, "Inside", 2], [1, "Chapter 3", 3]][:TYPESET_PAGES])
+    doc.set_metadata({"title": TYPESET_TITLE, "author": BOOK_AUTHOR})
     doc.save(str(path))
     doc.close()
     return path

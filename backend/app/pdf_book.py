@@ -40,6 +40,7 @@ SUP_SIZE = 0.75          # a run this much smaller than its line is a superscrip
 DROP_CAP = 2.0           # a single letter this much bigger than the body is a drop cap
 MIN_PICTURE = 24         # px: smaller pictures are rules and dots
 COVER_DPI = 150
+BULLETS = tuple("\u2022\u25e6\u25aa\u2023\u25cf\u25a0")      # a line opening with one is a list item
 SENTENCE_END = ".!?:…"         # a closing quote alone ends no sentence: “top secret” information
 
 
@@ -211,7 +212,8 @@ def _starts_note(line: Line) -> bool:
 def _starts_paragraph(line: Line, prev: Line, body: float) -> bool:
     if _same_row(line, prev):
         return False
-    return (_starts_note(line) or line.y0 - prev.y1 > PARA_GAP * body
+    return (_starts_note(line) or line.text.lstrip().startswith(BULLETS)
+            or line.y0 - prev.y1 > PARA_GAP * body
             or line.x0 > prev.x0 + INDENT * line.size)
 
 
