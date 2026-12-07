@@ -29,7 +29,15 @@ from dataclasses import dataclass, field
 import fitz
 import pypandoc
 
-from app.ocr import OCR_LANG, _ocr_png, _render_page_png, page_needs_ocr
+from app.ocr import (
+    OCR_LANG,
+    OCR_LANG_SAMPLE_PAGES,
+    _ocr_png,
+    _render_page_png,
+    available_ocr_lang,
+    ocr_lang_for,
+    page_needs_ocr,
+)
 
 BAND = 0.12              # top and bottom share of a page where furniture lives
 FURNITURE_PAGES = 2      # a band line repeated on this many pages is furniture
@@ -311,9 +319,18 @@ def _save_picture(block: dict, folder: str, n: int) -> str | None:
     return path
 
 
-def _ocr_items(page, body: float) -> list[Para]:
+def _ocr_lang(doc, pages: list[int]) -> str:
+    """The language order for the book's scanned pages, chosen once from a
+    few of them (app.ocr.ocr_lang_for)."""
+    if not pages:
+        return OCR_LANG
+    lang = available_ocr_lang(OCR_LANG)
+    return ocr_lang_for([_render_page_png(doc[n]) for n in pages[:OCR_LANG_SAMPLE_PAGES]], lang)
+
+
+def _ocr_items(page, body: float, lang: str) -> list[Para]:
     """A page that is only a picture of text: its OCR text, a paragraph a block."""
-    text = _ocr_png(_render_page_png(page), OCR_LANG)
+    text = _ocr_png(_render_page_png(page), lang)
     chunks = [re.sub(r"\s*\n\s*", " ", c).strip() for c in re.split(r"\n\s*\n", text)]
     return [Para([Run(c)], n, body) for n, c in enumerate(chunks) if c]
 
@@ -368,11 +385,13 @@ def read_book(path: str, folder: str) -> Book:
         doc[0].get_pixmap(dpi=COVER_DPI).save(cover)
         book = Book(_title(doc, read, start), _authors(doc.metadata.get("author", "")), cover)
         notes: list = []
+        scanned = [n for n in range(start, len(doc)) if page_needs_ocr(doc[n]) and not read[n][0]]
+        lang = _ocr_lang(doc, scanned)
         for n in range(start, len(doc)):
             lines, ctx["pictures"] = read[n]
-            if page_needs_ocr(doc[n]) and not lines:      # its bookmarks open the page
+            if n in scanned:      # its bookmarks open the page
                 page_items = [Heading(min(level, 3), title.strip()) for level, title in entries.get(n, [])]
-                page_items += _ocr_items(doc[n], ctx["body"])
+                page_items += _ocr_items(doc[n], ctx["body"], lang)
             else:
                 page_items = _page_items(doc[n], lines, entries.get(n, []), ctx)
             _add_page(book.items, page_items, notes, ctx["soft"])

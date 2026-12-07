@@ -119,11 +119,31 @@ def test_a_line_ending_in_a_hyphen_and_a_line_break_still_joins():
     assert "".join(r.text for r in joined[0].runs) == "employing well-qualified in-house people."
 
 
+def _has_ocr_lang(lang: str) -> bool:
+    try:
+        import pytesseract
+        return lang in pytesseract.get_languages(config="")
+    except Exception:
+        return False
+
+
 @needs_tesseract
 def test_a_scanned_page_is_read_by_ocr(api, files):
-    """A page that is only a picture of text has its text recognised."""
+    """A page that is only a picture of text has its text recognised; a
+    short English word comes out in Latin letters even with Ukrainian
+    installed and tried first (not "ІММОІСЕ")."""
     _, data = api.roundtrip(fx.scanned_pdf(files), "fb2")
     assert fx.OCR_WORD in " ".join(paragraphs_of(data))
+
+
+@needs_tesseract
+def test_a_scanned_ukrainian_word_stays_cyrillic(api, files):
+    """The other way round: a short Ukrainian word is not read as Latin."""
+    import pytest
+    if not _has_ocr_lang("ukr"):
+        pytest.skip("Tesseract has no Ukrainian")
+    _, data = api.roundtrip(fx.scanned_pdf(files, word="РАХУНОК"), "fb2")
+    assert "РАХУНОК" in " ".join(paragraphs_of(data))
 
 
 def test_printed_headings_become_the_bookmark_headings_only(api, files):

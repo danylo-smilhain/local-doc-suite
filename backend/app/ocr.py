@@ -187,6 +187,38 @@ def _ocr_png(png: bytes, lang: str, dpi: int = OCR_TEXT_DPI) -> str:
                                        config=f"{OCR_CONFIG} --dpi {dpi}")
 
 
+LATIN_LANGS = ("eng", "deu", "fra", "spa", "ita", "pol", "lat")
+CYRILLIC_LANGS = ("ukr", "rus", "bel", "bul", "srp")
+
+
+def _confidence(png: bytes, lang: str) -> float:
+    """Tesseract's mean confidence in its reading, by letters."""
+    data = pytesseract.image_to_data(Image.open(io.BytesIO(png)), lang=lang, output_type=pytesseract.Output.DICT,
+                                     config=f"{OCR_CONFIG} --dpi {OCR_TEXT_DPI}")
+    words = [(len(t.strip()), float(c)) for t, c in zip(data["text"], data["conf"]) if t.strip() and float(c) >= 0]
+    letters = sum(n for n, _ in words)
+    return sum(n * c for n, c in words) / letters if letters else 0.0
+
+
+def ocr_lang_for(pngs: list[bytes], lang: str) -> str:
+    """The language order to read these pages (and the rest of their
+    document) with. Many letters: by the script they are in
+    (_choose_ocr_lang_order). Too few to tell (a page with "INVOICE 2024"):
+    read with either script first, and keep the reading Tesseract is surer
+    of; Ukrainian first, "INVOICE" comes out as look-alike Cyrillic."""
+    samples = [_ocr_png(p, lang) for p in pngs]
+    order = _choose_ocr_lang_order(samples, lang)
+    parts = lang.split("+")
+    latin = [p for p in parts if p in LATIN_LANGS]
+    cyrillic = [p for p in parts if p in CYRILLIC_LANGS]
+    letters = sum(len(_LATIN_RE.findall(t)) + len(_CYRILLIC.findall(t)) for t in samples)
+    if order != lang or not (latin and cyrillic) or letters >= 200 or not pngs:
+        return order
+    rest = [p for p in parts if p not in latin and p not in cyrillic]
+    orders = ["+".join(latin + cyrillic + rest), "+".join(cyrillic + latin + rest)]
+    return max(orders, key=lambda o: sum(_confidence(p, o) for p in pngs))
+
+
 def _choose_ocr_lang_order(samples, lang: str) -> str:
     """Ставит язык основной письменности документа первым.
 
@@ -202,8 +234,8 @@ def _choose_ocr_lang_order(samples, lang: str) -> str:
     cyr = sum(len(_CYRILLIC.findall(t)) for t in samples)
     if lat + cyr < 200:
         return lang
-    latin_langs = [l for l in parts if l in ("eng", "deu", "fra", "spa", "ita", "pol", "lat")]
-    cyr_langs = [l for l in parts if l in ("ukr", "rus", "bel", "bul", "srp")]
+    latin_langs = [l for l in parts if l in LATIN_LANGS]
+    cyr_langs = [l for l in parts if l in CYRILLIC_LANGS]
     rest = [l for l in parts if l not in latin_langs and l not in cyr_langs]
     lat_share = lat / (lat + cyr)
     # Одноязычный документ: лишние модели даже вторыми по счету
