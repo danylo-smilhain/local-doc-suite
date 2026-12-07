@@ -1151,6 +1151,36 @@ TYPESET_TITLE = "Set in Type"
 TYPESET_PAGES = 3
 
 
+def wide_gamut_icc() -> bytes:
+    """An ICC v2 RGB profile with the Adobe RGB (1998) primaries and gamma
+    2.2: the same numbers mean more saturated colours than in sRGB."""
+    import struct
+
+    def s15(v):
+        return struct.pack(">i", round(v * 65536))
+
+    def xyz(x, y, z):
+        return b"XYZ \0\0\0\0" + s15(x) + s15(y) + s15(z)
+
+    def text(t):
+        return b"desc\0\0\0\0" + struct.pack(">I", len(t) + 1) + t.encode() + b"\0" + b"\0" * 12 + b"\0" * 67
+
+    curve = b"curv\0\0\0\0" + struct.pack(">IH", 1, round(2.2 * 256)) + b"\0\0"
+    tags = [(b"desc", text("Wide gamut test")), (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
+            (b"rXYZ", xyz(0.6097, 0.3111, 0.0195)), (b"gXYZ", xyz(0.2053, 0.6257, 0.0609)),
+            (b"bXYZ", xyz(0.1492, 0.0632, 0.7446)),
+            (b"rTRC", curve), (b"gTRC", curve), (b"bTRC", curve), (b"cprt", b"text\0\0\0\0none\0\0\0\0")]
+    offset = 128 + 4 + 12 * len(tags)
+    table, data = struct.pack(">I", len(tags)), b""
+    for sig, body in tags:
+        table += sig + struct.pack(">II", offset + len(data), len(body))
+        data += body + b"\0" * (-len(body) % 4)
+    size = offset + len(data)
+    header = (struct.pack(">I", size) + b"none" + bytes([2, 0x10, 0, 0]) + b"mntrRGB XYZ " + b"\0" * 12
+              + b"acspAPPL" + b"\0" * 24 + s15(0.9642) + s15(1.0) + s15(0.8249) + b"\0" * 48)
+    return header + table + data
+
+
 def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
     """A book typeset as a printer's PDF is: its fonts embedded (a CFF serif
     in roman, bold and italic, a TrueType sans), coloured text, a rule, a
@@ -1165,6 +1195,11 @@ def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
     fonts = {"rm": fitz.Font("tiro").buffer, "bf": fitz.Font("tibo").buffer, "it": fitz.Font("tiit").buffer}
     picture = io.BytesIO()
     Image.new("RGB", (90, 60), (30, 120, 60)).save(picture, "PNG")
+    photo = io.BytesIO()      # a photograph whose colour profile the PDF keeps beside it, as on a book's cover
+    Image.new("RGB", (90, 60), (40, 160, 190)).save(photo, "JPEG", quality=95)
+    profile = doc.get_new_xref()
+    doc.update_object(profile, "<< /N 3 >>")
+    doc.update_stream(profile, wide_gamut_icc())
     for n, (width, height) in enumerate([(432, 648), (432, 648), (360, 540)][:TYPESET_PAGES]):
         page = doc.new_page(width=width, height=height)
         for key, buffer in fonts.items():
@@ -1172,6 +1207,8 @@ def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
         page.insert_font(fontname="sans", fontfile=DEJAVU)
         page.insert_text((60, 40), f"SET IN TYPE  {n + 1}", fontsize=7, fontname="sans", color=(0.5, 0.1, 0.1))
         page.draw_line((60, 46), (width - 60, 46), color=(0.2, 0.2, 0.2), width=0.6)
+        bar = (f"q BT /sans 1 Tf 7 0 0 16 {width - 70} {height - 44} Tm <0060> Tj ET Q\n").encode()      # a tall bar: a glyph set higher than wide
+        doc.update_stream(page.get_contents()[-1], doc.xref_stream(page.get_contents()[-1]) + bar)
         y = 90
         page.insert_text((60, y), f"Chapter {n + 1}", fontsize=18, fontname="bf")
         y += 30
@@ -1183,6 +1220,8 @@ def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
         y += 14
         page.insert_text((60, y), "A line in a font the file does not carry.", fontsize=11, fontname="helv")
         page.insert_image(fitz.Rect(60, y + 20, 150, y + 80), stream=picture.getvalue())
+        photo_xref = page.insert_image(fitz.Rect(170, y + 20, 260, y + 80), stream=photo.getvalue())
+        doc.xref_set_key(photo_xref, "ColorSpace", f"[/ICCBased {profile} 0 R]")
     doc.set_toc([[1, "Chapter 1", 1], [2, "Inside", 2], [1, "Chapter 3", 3]][:TYPESET_PAGES])
     doc.set_metadata({"title": TYPESET_TITLE, "author": BOOK_AUTHOR})
     doc.save(str(path))

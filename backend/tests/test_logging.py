@@ -23,6 +23,6 @@ def test_conversion_failure_is_logged_with_traceback(api, files, caplog, monkeyp
     monkeypatch.setattr(app.pdf_book.pypandoc, "convert_file", broken)
     up = api.upload(fx.text_pdf(files))
     with caplog.at_level(logging.ERROR):
-        res = api.convert(up, "epub")
+        res = api.convert(up, "fb2")
     assert res.status_code == 500
     assert any(r.exc_info for r in caplog.records if r.levelno >= logging.ERROR)

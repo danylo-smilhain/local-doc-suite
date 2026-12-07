@@ -20,8 +20,11 @@ def old_single(s, t, o, tg):
     if s == "doc" and o == "docx":
         return "office_lo"
     # added after the refactor: PDF -> EPUB / FB2 read the book themselves (pandoc cannot read PDF)
-    if s == "pdf" and o in ("epub", "fb2"):
+    if s == "pdf" and o == "fb2":
         return "pdf_ebook"
+    # PDF -> EPUB keeps the pages: a fixed-layout book
+    if s == "pdf" and o == "epub":
+        return "pdf_fixed_epub"
     # added after the refactor: XLSX -> XLS through LibreOffice, telling what it loses
     if s == "xlsx" and o == "xls":
         return "xlsx_xls"
@@ -88,7 +91,7 @@ def NEW(c):
            c.merge_pdfs: "pdf_merger", c.merge_into_pdf: "merge_to_pdf", c.merge_into_docx: "merge_docx",
            c.merge_txt_to_md: "txt_md_merge", c.merge_books: "books", c.merge_as_text: "text",
            c.merge_concat_then_pandoc: "concat",
-            c.image_to_text: "image_text", c.office_by_libreoffice: "office_lo", c.pdf_ebook: "pdf_ebook", c.xlsx_to_xls: "xlsx_xls",
+            c.image_to_text: "image_text", c.office_by_libreoffice: "office_lo", c.pdf_ebook: "pdf_ebook", c.pdf_fixed_epub: "pdf_fixed_epub", c.xlsx_to_xls: "xlsx_xls",
             c.kindle_to_azw3: "kindle_azw3", c.azw3_target_unsupported: "azw3_target_unsupported",
             c.video_webm: "video_webm", c.pdf_pptx: "pdf_pptx", c.webm_target_unsupported: "webm_target_unsupported",
             c.merge_xlsx: "sheets_xlsx", c.merge_xls: "sheets_xls"}

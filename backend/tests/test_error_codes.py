@@ -68,7 +68,7 @@ def test_engine_failure_is_conversion_failed(api, files, monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("pandoc died")
     monkeypatch.setattr(app.pdf_book.pypandoc, "convert_file", broken)
-    res = api.convert(api.upload(fx.text_pdf(files)), "epub")
+    res = api.convert(api.upload(fx.text_pdf(files)), "fb2")
     assert (res.status_code, code_of(res)) == (500, "CONVERSION_FAILED")
 
 

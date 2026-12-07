@@ -46,6 +46,7 @@ from app.pdf_flow import (
     pdf_ocr_to_docx,
     pdf_textlayer_to_docx,
 )
+from app.fixed_layout import fixed_epub_to_pdf, pdf_to_fixed_epub, read_fixed_epub
 from app.pdf_book import pdf_to_ebook
 from app.pdf_layout import pdf_layout_to_docx
 from app.telegram import is_telegram_export, telegram_html_to_md
@@ -187,6 +188,12 @@ def pdf_pptx(job: Job) -> None:
     job.outcome.engine = "pymupdf"
     if ocr_ran:
         job.outcome.ocr_mode = "tesseract"
+
+
+def pdf_fixed_epub(job: Job) -> None:
+    """PDF -> EPUB: page for page, as the PDF is (fixed_layout)."""
+    pdf_to_fixed_epub(job.in_path, job.out_path)
+    job.outcome.engine = "pymupdf"
 
 
 def pdf_ebook(job: Job) -> None:
@@ -339,8 +346,14 @@ def azw3_unsupported(job: Job) -> None:
 
 
 def epub_pdf(job: Job) -> None:
-    """EPUB -> PDF: layout from the book's CSS (headings, title page, page
+    """EPUB -> PDF: a fixed-layout book page for page (fixed_layout);
+    any other, layout from the book's CSS (headings, title page, page
     breaks between spine files and before headings)."""
+    fixed = read_fixed_epub(job.in_path)
+    if fixed:
+        fixed_epub_to_pdf(fixed, job.out_path)
+        job.outcome.engine = "pymupdf"
+        return
     job.outcome.warn(epub_to_pdf(job.in_path, job.out_path))
 
 
@@ -473,7 +486,7 @@ SINGLE: dict[tuple[str, str], Handler] = {
     ("pdf", "txt"): pdf_to_text,
     ("pdf", "md"): pdf_to_text,
     ("pdf", "pptx"): pdf_pptx,
-    ("pdf", "epub"): pdf_ebook,
+    ("pdf", "epub"): pdf_fixed_epub,
     ("pdf", "fb2"): pdf_ebook,
     ("pdf", ANY): pandoc_default,
     ("txt", "md"): txt_to_md,
