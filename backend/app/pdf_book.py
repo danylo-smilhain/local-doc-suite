@@ -40,8 +40,7 @@ SUP_SIZE = 0.75          # a run this much smaller than its line is a superscrip
 DROP_CAP = 2.0           # a single letter this much bigger than the body is a drop cap
 MIN_PICTURE = 24         # px: smaller pictures are rules and dots
 COVER_DPI = 150
-SENTENCE_END = ".!?:…"         # after closing quotes and brackets are set aside
-CLOSERS = "\"'”’»)]"
+SENTENCE_END = ".!?:…"         # a closing quote alone ends no sentence: “top secret” information
 
 
 @dataclass(frozen=True)
@@ -213,7 +212,6 @@ def _starts_paragraph(line: Line, prev: Line, body: float) -> bool:
     if _same_row(line, prev):
         return False
     return (_starts_note(line) or line.y0 - prev.y1 > PARA_GAP * body
-            or abs(line.size - prev.size) > 1
             or line.x0 > prev.x0 + INDENT * line.size)
 
 
@@ -221,8 +219,8 @@ def _joined(runs: list[Run], line: Line, soft_hyphens: bool) -> list[Run]:
     """runs with line appended: a word broken over the line end is mended."""
     last = runs[-1].text.rstrip()
     first = line.text.lstrip()
-    if last.endswith("­"):
-        cut, glue = 1, ""
+    if last.endswith("\u00ad"):      # dropped when written (_run_html)
+        cut, glue = 0, ""
     elif last.endswith("-") and first[:1].islower():
         cut, glue = (0, "") if soft_hyphens else (1, "")
     else:
@@ -338,8 +336,7 @@ def _continues(prev, item) -> bool:
     if not (isinstance(prev, Para) and isinstance(item, Para)) or prev.note or item.note:
         return False
     last, first = "".join(r.text for r in prev.runs).rstrip(), "".join(r.text for r in item.runs).lstrip()
-    core = last.rstrip(CLOSERS)
-    return bool(core) and bool(first) and core[-1] not in SENTENCE_END and (first[0].islower() or last[-1] in "-\u00ad")
+    return bool(last) and bool(first) and last[-1] not in SENTENCE_END and (first[0].islower() or last[-1] in "-\u00ad")
 
 
 def _add_page(items: list, page_items: list, notes: list, soft: bool) -> None:
@@ -359,7 +356,7 @@ def read_book(path: str, folder: str) -> Book:
         read = [page_lines(page) for page in doc]
         sizes = [ln.size for lines, _ in read[start:] for ln in lines for _ in ln.text]
         ctx = {"body": statistics.median(sizes) if sizes else 11.0, "folder": folder, "count": 1,
-               "soft": any(ln.text.rstrip().endswith("­") for lines, _ in read for ln in lines),
+               "soft": any(ln.text.rstrip().endswith("\u00ad") for lines, _ in read for ln in lines),
                "keys": furniture_keys([(read[n][0], doc[n].rect.height) for n in range(start, len(doc))])}
         entries: dict[int, list] = {}
         for level, title, page in doc.get_toc():
@@ -371,8 +368,9 @@ def read_book(path: str, folder: str) -> Book:
         notes: list = []
         for n in range(start, len(doc)):
             lines, ctx["pictures"] = read[n]
-            if page_needs_ocr(doc[n]) and not lines:
-                page_items = _ocr_items(doc[n], ctx["body"])
+            if page_needs_ocr(doc[n]) and not lines:      # its bookmarks open the page
+                page_items = [Heading(min(level, 3), title.strip()) for level, title in entries.get(n, [])]
+                page_items += _ocr_items(doc[n], ctx["body"])
             else:
                 page_items = _page_items(doc[n], lines, entries.get(n, []), ctx)
             _add_page(book.items, page_items, notes, ctx["soft"])
@@ -396,7 +394,7 @@ def _title(doc, read, start) -> str:
 # ---- writing ---------------------------------------------------------------------
 
 def _run_html(run: Run) -> str:
-    text = html.escape(run.text.replace("­", ""))
+    text = html.escape(run.text.replace("\u00ad", ""))
     if run.sup:
         text = f"<sup>{text}</sup>"
     if run.italic:

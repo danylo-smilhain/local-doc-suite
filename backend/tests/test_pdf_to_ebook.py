@@ -64,7 +64,7 @@ def test_pdf_to_epub_chapters_come_from_the_bookmarks(api, files):
     _, data = api.roundtrip(fx.book_pdf(files), "epub")
     assert nav_titles(epub_parts(data)) == [
         (1, "Title page"), (1, "Chapter 1: Getting Started"), (2, "First steps"),
-        (1, "Chapter 2: Going Further"), (2, "Next steps"), (1, "Afterword")]
+        (1, "Chapter 2: Going Further"), (2, "Next steps"), (1, "Afterword"), (1, "Appendix")]
 
 
 def test_pdf_to_epub_text_flows_in_paragraphs(api, files):
@@ -86,6 +86,7 @@ def test_pdf_to_epub_leaves_out_running_headers_and_page_numbers(api, files):
     _, data = api.roundtrip(fx.book_pdf(files), "epub")
     text = plain(body_text(epub_parts(data)))
     assert fx.BOOK_HEADER not in text and "AFTERWORD" not in text and "NOTES ON SOURCES" not in text
+    assert "APPENDIX" not in text
     assert not re.search(r"(^|\s)([345]|ix|x)(\s|$)", text), text
 
 
@@ -107,8 +108,8 @@ def test_pdf_to_fb2_is_a_book_with_sections_and_cover(api, files):
     assert " ".join(e.text for e in author if e.text) == fx.BOOK_AUTHOR
     assert info.find(f"{FB}coverpage") is not None
     titles = [plain(ET.tostring(t, encoding="unicode")).strip() for t in book.iter(f"{FB}title")]
-    assert titles[-6:] == ["Title page", "Chapter 1: Getting Started", "First steps",
-                           "Chapter 2: Going Further", "Next steps", "Afterword"]
+    assert titles[-7:] == ["Title page", "Chapter 1: Getting Started", "First steps",
+                           "Chapter 2: Going Further", "Next steps", "Afterword", "Appendix"]
     text = plain(ET.tostring(book.find(f"{FB}body"), encoding="unicode"))
     assert "A word split at the end of a line: conversion, which a book must join again." in text
     assert fx.BOOK_HEADER not in text
@@ -152,3 +153,23 @@ def test_a_scanned_page_is_read_by_ocr(api, files):
     """A page that is only a picture of text has its text recognised."""
     _, data = api.roundtrip(fx.scanned_pdf(files), "epub")
     assert fx.OCR_WORD in plain(body_text(epub_parts(data)))
+
+
+def test_printed_headings_become_the_bookmark_headings_only(api, files):
+    """The lines that print a chapter's title (over two lines too) are its
+    heading, named as the bookmark; they are not left in the text."""
+    _, data = api.roundtrip(fx.book_pdf(files), "epub")
+    paragraphs = paragraphs_of(data)
+    for printed in ("Chapter 1: Getting Started", "First steps", "Chapter 2", "Going Further", "Next steps"):
+        assert printed not in paragraphs, printed
+
+
+@needs_tesseract
+def test_a_scanned_page_keeps_its_bookmark(api, files):
+    import fitz
+    path = fx.scanned_pdf(files)
+    doc = fitz.open(path)
+    doc.set_toc([[1, "Invoices", 1]])
+    doc.save(str(files / "marked.pdf"))
+    _, data = api.roundtrip(files / "marked.pdf", "epub")
+    assert nav_titles(epub_parts(data)) == [(1, "Invoices")]

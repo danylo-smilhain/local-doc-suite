@@ -1026,8 +1026,9 @@ BOOK_PAGES = [
     [("p", ["that runs onto the next page and ends here."]), ("img", None),
      ("p", ["A word that keeps its hyphen at a line end is well-", "known to typesetters."]),
      ("p", ["After the picture comes more text."])],
-    [("h1", "Chapter 2: Going Further"), ("h2", "Next steps"),
-     ("p", ["The second chapter has a paragraph too."])],
+    # a chapter opener over two lines, and a drop cap
+    [("h1lines", ["Chapter 2", "Going Further"]), ("h2", "Next steps"),
+     ("dropcap", ("T", "he second chapter has a paragraph too."))],
     # front or back matter: the running header carries a roman page number
     [("header", "AFTERWORD | ix"),
      # one printed line read as pieces: words spread by justification, a contents row
@@ -1038,6 +1039,9 @@ BOOK_PAGES = [
     # two columns side by side: each is read to its end before the other
     [("columns", (["Left column first line", "left column second line."],
                   ["Right column first line", "right column second line."]))],
+    # a short section whose running header (no page number) is on two pages only
+    [("header", "APPENDIX"), ("p", ["The appendix holds one paragraph."])],
+    [("header", "APPENDIX"), ("p", ["And another on its second page."])],
 ]
 
 
@@ -1090,6 +1094,18 @@ def book_pdf(directory: Path, name: str = "book.pdf", soft_hyphens: bool = False
                 for x, column in zip((60, 230), content):
                     page.insert_textbox(fitz.Rect(x, y, x + 150, y + 60), "\n".join(column), fontsize=11)
                 continue
+            if kind == "h1lines":
+                for text in content:
+                    page.insert_text((60, y), text, fontsize=16, fontname="hebo")
+                    y += 22
+                y += 10
+                continue
+            if kind == "dropcap":
+                cap, rest = content
+                page.insert_text((60, y + 24), cap, fontsize=40, fontname="helv")
+                page.insert_text((60 + fitz.get_text_length(cap, fontsize=40) + 2, y), rest, fontsize=11)
+                y += 40
+                continue
             if kind in ("h1", "h2"):
                 size = 16 if kind == "h1" else 13
                 page.insert_text((60, y), content, fontsize=size, fontname="hebo")
@@ -1113,8 +1129,8 @@ def book_pdf(directory: Path, name: str = "book.pdf", soft_hyphens: bool = False
                 y += 10
     doc.set_toc([[1, "Cover", 1], [1, "Title page", 2], [1, "Chapter 1: Getting Started", 3],
                  [2, "First steps", 3], [1, "Chapter 2: Going Further", 5], [2, "Next steps", 5],
-                 [1, "Afterword", 6]])
-    doc.set_metadata({"title": BOOK_TITLE, "author": BOOK_AUTHOR})
+                 [1, "Afterword", 6], [1, "Appendix", 9]])
+    doc.set_metadata({"title": BOOK_TITLE, "author": "Author, Ann(Author)"})      # as publishers write it
     doc.save(str(path))
     doc.close()
     return path
