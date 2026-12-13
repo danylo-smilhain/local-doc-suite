@@ -10,6 +10,7 @@ import fixtures as fx
 from conftest import needs_libreoffice
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from test_pdf_docx_ocr_layout import lines
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
@@ -102,3 +103,21 @@ def test_the_top_margin_starts_at_the_coat_of_arms(api, files):
     assert len(inline) == 1
     cx, cy = (int(inline[0].find(f"{WP}extent").get(k)) / 12700 for k in ("cx", "cy"))
     assert abs(cx - fx.LETTERHEAD_EMBLEM_PT[0]) < 1 and abs(cy - fx.LETTERHEAD_EMBLEM_PT[1]) < 1
+
+
+@needs_libreoffice
+def test_typed_runs_of_spaces_are_kept(api, files):
+    """The number line is set with runs of spaces: every word of it starts
+    where it did."""
+    data, doc = converted(api, files)
+    assert fx.LETTERHEAD_NUMBER_LINE in [p.text for p in body(doc)]
+
+    def words(page):
+        line = next(ln for ln in lines(page) if ln[0].startswith("from ____"))
+        return [(w[4], w[0]) for w in page.get_text("words") if abs(w[3] - line[3]) < 4]
+
+    want = words(fitz.open(fx.letterhead_pdf(files))[0])
+    got = words(rendered(api, files, data)[0])
+    assert [w for w, _ in got] == [w for w, _ in want]
+    for (word, x0), (_, x1) in zip(want, got):
+        assert abs(x1 - x0) <= 2.0, (word, x0, x1)

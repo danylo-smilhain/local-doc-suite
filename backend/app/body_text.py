@@ -92,7 +92,9 @@ class Paragraph:
     def runs(self) -> list[dict]:
         """The lines' runs one after another: a space where a line wraps,
         a line break ("br") where it was broken by hand, a tab ("tab")
-        before a tail; the bullet left out."""
+        before a tail; the bullet left out. Runs of spaces are the
+        document's own (a number line set with them) but in a justified
+        paragraph, where they are a PDF's filler."""
         runs: list[dict] = []
         for n, line in enumerate(self.lines):
             if n - 1 in self.breaks:
@@ -106,7 +108,7 @@ class Paragraph:
             if line.tail:
                 runs.append(dict(runs[-1], text="", tab=True))
                 runs += [dict(r) for r in line.tail]
-        return _single_spaces(runs)
+        return _single_spaces(runs) if self.align == "both" else runs
 
 
 @dataclass
