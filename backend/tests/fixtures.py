@@ -1568,6 +1568,8 @@ LETTERHEAD_STAMP_RIGHT = [(396.8, 784.6, "Ministry of Examples"),
                           (383.3, 826.9, "00000-00/E-0000/0000 of 01.12.2026")]
 LETTERHEAD_BARCODE = (410.1, 807.1, "AB>$5C}>h>tR]Q")
 LETTERHEAD_BARCODE_FONT = "TestCODE128"
+LETTERHEAD_EMAIL_LINK = "office@example.org"
+LETTERHEAD_LEFT_PT, LETTERHEAD_RIGHT_PT = 85.04, 566.93
 LETTERHEAD_CONDENSED_TW = -3    # the header lines are set condensed by 0.15 pt, as on the ministry's form
 LIBERATION_SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 
@@ -1696,7 +1698,10 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
 
 def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     """letterhead_docx printed to PDF by LibreOffice, then stamped by a
-    document system: a QR code, two columns of small print (a sans serif), a barcode."""
+    document system: a QR code, two columns of small print (a sans serif), a barcode.
+    The e-mail line as Word prints the form: a white shading under the
+    paragraph and the address a link, underlined (Word's strokes keep the
+    PDF's default miter limit, 10; LibreOffice's do not)."""
     import fitz
 
     from app.engines import engine_libreoffice
@@ -1705,6 +1710,11 @@ def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     page = doc[0]
     page.insert_font(fontname="stamp", fontfile=LIBERATION_SANS)
     page.insert_font(fontname="bars", fontfile=str(barcode_font(directory)))
+    link = page.search_for(LETTERHEAD_EMAIL_LINK)[0]
+    under = link.y1 - 1.6                       # the underline, 1.4 pt under the baseline
+    page.draw_rect(fitz.Rect(LETTERHEAD_LEFT_PT, under + 1.0 - 13.8, LETTERHEAD_RIGHT_PT, under + 1.0),
+                   color=None, fill=(1, 1, 1), overlay=False)     # its middle 5.9 pt over the underline
+    page.draw_line((link.x0, under), (link.x1, under), color=(0, 0, 1), width=0.59)
     qr = _picture(directory / "qr.png", (290, 290), 7, emblem=False)
     page.insert_image(fitz.Rect(*LETTERHEAD_QR_PT), filename=str(qr))
     for x, y, text in LETTERHEAD_STAMP_LEFT + LETTERHEAD_STAMP_RIGHT:

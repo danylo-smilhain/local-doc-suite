@@ -167,3 +167,14 @@ def test_a_line_typed_with_spaces_in_front_is_centred_with_them():
     para = next(p for p in body_flow(segments).paragraphs if p.lines[0].index == 1)
     assert para.align == "center"
     assert para.runs[0]["text"].startswith("  e-mail:")
+
+
+def test_a_picture_just_over_a_line_s_capitals_opens_the_page():
+    """A coat of arms ending under the top of the first line's em, but over
+    its natural line box (the line's height, ending its descent below the
+    baseline), as on the ministry's form: 0.4 pt into the em."""
+    segments = [line(["HEADING"], LEFT + 150, 100, size=16.0), full(12, LEFT + 30, 140), full(14, LEFT, 156),
+                line(["end."], LEFT, 172)]
+    centre = (LEFT + RIGHT) / 2
+    flow = body_flow(segments, [(centre - 30, 10, centre + 30, 100 - 16.0 + 0.4)])
+    assert [p.index for p in flow.pictures] == [0]

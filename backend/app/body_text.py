@@ -323,14 +323,16 @@ def body_flow(segments: list[dict], pictures: list = ()) -> Flow | None:
 
 def _head_pictures(pictures, lines: list[Line], top: float, left: float, right: float) -> list[Picture]:
     """The pictures above the first flow line's top, top down: inside the
-    column, with no text and no other picture beside them."""
+    column, with no text and no other picture beside them (a line's box:
+    its natural height, ending its descent below its baseline)."""
     def beside(y0, y1, a0, a1):
         return a0 < y1 and y0 < a1
 
     out = []
     for n, (x0, y0, x1, y1) in enumerate(pictures):
         if (y1 > top or x0 < left - EDGE_PT or x1 > right + EDGE_PT
-                or any(beside(y0, y1, ln.baseline - ln.size, ln.baseline + DESCENT_EM * ln.size) for ln in lines)
+                or any(beside(y0, y1, ln.baseline - (LEADING - DESCENT_EM) * ln.size, ln.baseline + DESCENT_EM * ln.size)
+                       for ln in lines)
                 or any(beside(y0, y1, b[1], b[3]) for k, b in enumerate(pictures) if k != n)):
             continue
         centred = abs((x0 + x1) / 2 - (left + right) / 2) <= EDGE_PT

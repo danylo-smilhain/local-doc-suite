@@ -2410,9 +2410,14 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
     # Точка касания для каждого рисунка-фигуры: redaction «если задето» убирает
     # из растра только его. Рамку обводки с кривыми MuPDF считает с запасом
     # 10 толщин (миттер), поэтому точка не должна попадать в оставшиеся.
+    # It does so for a straight line too (a link's underline 5.9 pt under a
+    # paragraph's shading went with it, and the page fell back to one
+    # picture): with flowing, every stroke keeps 10 widths and the redaction's
+    # own 0.1 pt clear.
     pts = {}
     while True:
-        keep = [(paint[i]["rect"], (paint[i].get("width") or 1.0) * (1.0 if meta[i]["simple"] else 10.0)
+        keep = [(paint[i]["rect"], (paint[i].get("width") or 1.0) * (1.0 if meta[i]["simple"] and not flowing
+                                                                   else 10.0) + (0.2 if flowing else 0.0)
                  if "s" in paint[i]["type"] else 0.0)
                 for i in range(len(paint)) if i not in shapes]
         pts, bad = {}, []
