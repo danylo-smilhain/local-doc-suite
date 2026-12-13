@@ -171,6 +171,11 @@ def _is_barcode(span) -> bool:
     return bool(_BARCODE_FONT.search(span.get("font", "") or ""))
 
 
+def _overlaps(a: dict, b: dict) -> bool:
+    """Two of the page's graphics (x, y, w, h in pt) overlap."""
+    return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+
+
 def _barcode_rects(page) -> list:
     """Where the page's text is set in a barcode font (pt)."""
     return [fitz.Rect(s["bbox"]) for b in page.get_text("dict").get("blocks", []) if b.get("type") == 0
@@ -2692,6 +2697,12 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             flow = (body_flow(segments, [(g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"]) for g in pics])
                     if flowing and text_page else None)
             head = {id(pics[p.index]) for p in flow.pictures} if flow else set()
+            for g in gfx or []:
+                # a head picture is in the text now: what the PDF paints before it, under it, goes behind
+                # the text too (the form's white shading under the coat of arms covered it)
+                if any(h is not g and g["pos"] < h["pos"] and _overlaps(g, h)
+                       for h in pics if id(h) in head):
+                    g["behind"] = True
             if gfx is not None:
                 for g in gfx:
                     if id(g) in head:

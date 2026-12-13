@@ -7,6 +7,7 @@ working while the backend is refactored.
 from __future__ import annotations
 
 import io
+import itertools
 import shutil
 import subprocess
 import zipfile
@@ -1570,6 +1571,7 @@ LETTERHEAD_BARCODE = (410.1, 807.1, "AB>$5C}>h>tR]Q")
 LETTERHEAD_BARCODE_FONT = "TestCODE128"
 LETTERHEAD_EMAIL_LINK = "office@example.org"
 LETTERHEAD_LEFT_PT, LETTERHEAD_RIGHT_PT = 85.04, 566.93
+LETTERHEAD_EMBLEM_SHADING_PT = (78.0, 89.5, 101.0, 112.5, 121.7)     # the form's bands under the coat of arms
 LETTERHEAD_CONDENSED_TW = -3    # the header lines are set condensed by 0.15 pt, as on the ministry's form
 LIBERATION_SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 
@@ -1699,9 +1701,10 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
 def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     """letterhead_docx printed to PDF by LibreOffice, then stamped by a
     document system: a QR code, two columns of small print (a sans serif), a barcode.
-    The e-mail line as Word prints the form: a white shading under the
-    paragraph and the address a link, underlined (Word's strokes keep the
-    PDF's default miter limit, 10; LibreOffice's do not)."""
+    The header as Word prints the form: a white shading under the coat of
+    arms' lower half and under the e-mail line, the address a link,
+    underlined (Word's strokes keep the PDF's default miter limit, 10;
+    LibreOffice's do not)."""
     import fitz
 
     from app.engines import engine_libreoffice
@@ -1710,6 +1713,9 @@ def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     page = doc[0]
     page.insert_font(fontname="stamp", fontfile=LIBERATION_SANS)
     page.insert_font(fontname="bars", fontfile=str(barcode_font(directory)))
+    for top, bottom in itertools.pairwise(LETTERHEAD_EMBLEM_SHADING_PT):     # one band a line, edge to edge
+        page.draw_rect(fitz.Rect(LETTERHEAD_LEFT_PT, top, LETTERHEAD_RIGHT_PT, bottom),
+                       color=None, fill=(1, 1, 1), overlay=False)
     link = page.search_for(LETTERHEAD_EMAIL_LINK)[0]
     under = link.y1 - 1.6                       # the underline, 1.4 pt under the baseline
     page.draw_rect(fitz.Rect(LETTERHEAD_LEFT_PT, under + 1.0 - 13.8, LETTERHEAD_RIGHT_PT, under + 1.0),

@@ -176,3 +176,22 @@ def test_a_run_s_letter_spacing_is_the_document_s_not_a_kerning_pair():
     assert _letter_spacing({"chars": condensed}) == -3
     assert _letter_spacing({"chars": [(0.0, 7.0), (6.4, 13.4)]}) == 0     # "AV": a kerning pair, not spacing
     assert _letter_spacing({"chars": [(x * 6.0, x * 6.0 + 6.0) for x in range(8)]}) == 0
+
+
+@needs_libreoffice
+def test_the_coat_of_arms_shows_whole(api, files):
+    """The form's white shading lies under the coat of arms' lower half (the
+    PDF paints it first): it stays under it, not over it."""
+    data, _ = converted(api, files)
+    centre = (fx.LETTERHEAD_LEFT_PT + fx.LETTERHEAD_RIGHT_PT) / 2
+    w, h = fx.LETTERHEAD_EMBLEM_PT
+    clip = fitz.Rect(centre - w / 2 - 4, 44, centre + w / 2 + 4, 52 + h)
+
+    def dark(page):
+        pix = page.get_pixmap(dpi=144, clip=clip, colorspace=fitz.csGRAY)
+        return {(i % pix.width, i // pix.width) for i, v in enumerate(pix.samples) if v < 128}
+
+    want = dark(fitz.open(fx.letterhead_pdf(files))[0])
+    got = dark(rendered(api, files, data)[0])
+    assert want
+    assert len(want & got) >= 0.9 * len(want), (len(want), len(got), len(want & got))
