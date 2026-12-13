@@ -62,6 +62,15 @@ def test_a_line_broken_by_hand_stays_broken(api, files):
     assert len(broken) == 1 and "of the document\nand is signed" in broken[0].text
 
 
+def test_no_letters_are_spaced_apart(api, files):
+    """A line kept in its place (the header) is set at its own width: its
+    letters are not spaced out to fill a width that a trailing space or a
+    justified line's wide spaces made."""
+    _, data = api.roundtrip(fx.letter_pdf(files), "docx-ocr")
+    xml = document_xml(data)
+    assert "<w:spacing w:val=" not in xml and "<w:w w:val=" not in xml
+
+
 @needs_libreoffice
 def test_the_body_breaks_into_the_same_lines_as_the_pdf(api, files):
     source = fitz.open(fx.letter_pdf(files))

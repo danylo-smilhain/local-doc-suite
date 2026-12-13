@@ -70,6 +70,7 @@ LAYOUT_MAX_EXPAND_EM = 0.15    # растяжение интервалом (в �
 #              свой, и строки могут стать шире/уже).
 LAYOUT_FONT_MODE = "fallback"
 FLOW_DESCENT = 0.216           # a serif's descent, em: where exact line spacing puts the baseline
+FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
 
 _EMU_PER_PT = 12700
 
@@ -162,7 +163,14 @@ def _metric_font(fam: str, bold: bool, italic: bool):
     return _metric_fonts[code]
 
 
-def _fit_width(text, size, fam, bold, italic, target_w):
+def _ink_width(run, width):
+    """A run's width to its last letter: its x1 still counts the trailing
+    spaces cut from its text (in a justified line one is widened)."""
+    chars = run.get("chars")
+    return chars[-1][1] - run["x0"] if chars and len(chars) == len(run["text"]) else width
+
+
+def _fit_width(text, size, fam, bold, italic, target_w, slack=0.0):
     """Подгонка ширины строки в шрифте Word под ширину строки в PDF.
 
     Возвращает (scale_pct, spacing_twips): масштаб символов по ширине (w:w,
@@ -189,6 +197,8 @@ def _fit_width(text, size, fam, bold, italic, target_w):
         return 100, 0
     if measured <= 0:
         return 100, 0
+    if slack and not text.isspace() and abs(target_w / measured - 1) <= slack:
+        return 100, 0      # the same width already: fitting would only add noise (w:w 99 + spacing)
     if text.isspace():
         # Пробел-разделитель между кусками строки: растягиваем интервалом
         # ровно до ширины разрыва в PDF (em space, табуляция в колонтитуле).
@@ -1823,7 +1833,8 @@ def _table_xml(t, loose_h=()):
 
 
 class _DocxLayoutWriter:
-    def __init__(self):
+    def __init__(self, flowing: bool = False):
+        self.flowing = flowing      # PDF -> Word (with OCR): see pdf_layout_to_docx
         self.doc = Document()
         self._id = 1
         self._z = 1000
@@ -2007,8 +2018,11 @@ class _DocxLayoutWriter:
             sz = max(2, int(round(r["size"] * 2)))
             # Word хранит кегль с шагом 0.5 pt — подгоняем ширину под
             # фактический (округлённый) кегль, иначе строки укорачиваются.
+            target = r["x1"] - r["x0"]
+            if self.flowing:
+                target = _ink_width(r, target)
             scale, sp = _fit_width(r["text"], sz / 2.0, r["fam"], r["bold"],
-                                   r["italic"], r["x1"] - r["x0"])
+                                   r["italic"], target, FLOW_FIT_SLACK if self.flowing else 0.0)
             f = _xml_escape(r["font"])
             rpr = (f'<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:cs="{f}" w:eastAsia="{f}"/>'
                    + ("<w:b/><w:bCs/>" if r["bold"] else "")
@@ -2372,7 +2386,7 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
     flowing (PDF -> Word with OCR): the body text of a typeset page becomes
     the document's own paragraphs (body_text), not a text box per line."""
     src = fitz.open(pdf_path)
-    writer = _DocxLayoutWriter()
+    writer = _DocxLayoutWriter(flowing)
     stats = {"pages": src.page_count, "ocr_pages": 0, "images": 0, "tables": 0}
     try:
         for pno in range(src.page_count):

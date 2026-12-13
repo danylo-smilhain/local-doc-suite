@@ -1398,7 +1398,7 @@ def letter_pdf(directory: Path, name: str = "letter.pdf") -> Path:
     page.insert_font(fontname="lib", fontfile=LIBERATION_SERIF)
     page.insert_font(fontname="libb", fontfile=LIBERATION_SERIF_BOLD)
     page.insert_text((90, 120), LETTER_HEADER[0], fontname="libb", fontsize=12)
-    page.insert_text((340, 120), LETTER_HEADER[1], fontname="libb", fontsize=14)
+    page.insert_text((340, 120), LETTER_HEADER[1] + "    ", fontname="libb", fontsize=14)      # trailing spaces, as PDFs carry them
     _paragraphs(page, LETTER_PARAGRAPHS, 200.0)
     black = io.BytesIO()
     Image.new("RGB", (580, 120), (0, 0, 0)).save(black, "JPEG")
