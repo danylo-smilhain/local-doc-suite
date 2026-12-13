@@ -11,10 +11,11 @@ import pytesseract
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.oxml.ns import qn
-from docx.shared import Pt
+from docx.shared import Pt, Twips
 from PIL import Image
 
 from app.ocr import OCR_CONFIG, OCR_DPI, OCR_LANG, page_text_is_broken, span_font_is_type3
+from app.body_text import Flow, body_flow
 from app.pdf_flow import _cluster
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ LAYOUT_MAX_EXPAND_EM = 0.15    # растяжение интервалом (в �
 # "pdf"      — имя шрифта из PDF (если шрифт не установлен, Word подставит
 #              свой, и строки могут стать шире/уже).
 LAYOUT_FONT_MODE = "fallback"
+FLOW_DESCENT = 0.216           # a serif's descent, em: where exact line spacing puts the baseline
 
 _EMU_PER_PT = 12700
 
@@ -2047,6 +2049,46 @@ class _DocxLayoutWriter:
         )
         self._append(xml)
 
+    def add_flow(self, flow: Flow, page_w: float):
+        """The page's body text as the document's own paragraphs (see
+        body_text): the section's margins are the column, so the word
+        processor breaks the lines itself, and as the PDF did when it has the
+        same font. The first paragraph is the page's anchor paragraph.
+
+        Exact line spacing puts a line's baseline its pitch less the font's
+        descent below the line's top; from that the top margin and the
+        space before each paragraph follow."""
+        section = self.doc.sections[-1]
+        first = flow.paragraphs[0]
+        top = first.lines[0].baseline - first.pitch + FLOW_DESCENT * first.lines[0].size
+        section.left_margin = Twips(int(flow.left * 20))
+        section.right_margin = Twips(int((page_w - flow.right) * 20))
+        section.top_margin = Twips(max(0, round(top * 20)))
+        prev = None
+        for n, para in enumerate(flow.paragraphs):
+            p = self.para._p if n == 0 else self.doc.add_paragraph()._p
+            before = 0.0 if prev is None else max(0.0, para.lines[0].baseline - prev.lines[-1].baseline - para.pitch)
+            indent = (f'w:firstLine="{_tw(para.indent)}"' if para.indent >= 0
+                      else f'w:hanging="{_tw(-para.indent)}"')
+            head = para.lines[0].runs[0]
+            ppr = (f'<w:pPr {_NS_DECL}><w:spacing w:before="{_tw(before)}" w:after="0" '
+                   f'w:line="{_tw(para.pitch)}" w:lineRule="exact"/>'
+                   f'<w:ind w:left="0" w:right="0" {indent}/><w:jc w:val="{para.align}"/>'
+                   f'{_mark_rpr(head["font"], max(2, round(head["size"] * 2)))}</w:pPr>')
+            old = p.find(qn("w:pPr"))
+            if old is not None:
+                p.remove(old)
+            p.insert(0, fitz_safe_fromstring(ppr))
+            for r in para.runs:
+                sz = max(2, round(r["size"] * 2))
+                if r.get("br"):
+                    p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr><w:br/></w:r>'))
+                    continue
+                p.append(fitz_safe_fromstring(
+                    f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr>'
+                    f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t></w:r>'))
+            prev = para
+
     def _modern_compat(self):
         """Шаблон python-docx помечен как Word 2010 (compatibilityMode 14),
         из-за чего Word открывает файл в «режиме совместимости»."""
@@ -2324,8 +2366,11 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
 
 
 def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
-                       dpi: int = LAYOUT_BG_DPI) -> dict:
-    """PDF -> DOCX страница в страницу. Возвращает статистику."""
+                       dpi: int = LAYOUT_BG_DPI, flowing: bool = False) -> dict:
+    """PDF -> DOCX страница в страницу. Возвращает статистику.
+
+    flowing (PDF -> Word with OCR): the body text of a typeset page becomes
+    the document's own paragraphs (body_text), not a text box per line."""
     src = fitz.open(pdf_path)
     writer = _DocxLayoutWriter()
     stats = {"pages": src.page_count, "ocr_pages": 0, "images": 0, "tables": 0}
@@ -2497,6 +2542,10 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
                     for cell in t["cells"]:
                         for run in cell["runs"]:
                             segments.append({"runs": [run]})
+            flow = body_flow(segments) if flowing and text_page else None
+            if flow:
+                writer.add_flow(flow, w_pt)
+                segments = [sg for i, sg in enumerate(segments) if i not in flow.used]
             for seg in segments:
                 writer.add_text_segment(seg)
     finally:

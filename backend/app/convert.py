@@ -144,7 +144,7 @@ def pdf_to_docx(job: Job) -> None:
 def _pdf_layout(job: Job) -> None:
     out = job.outcome
     try:
-        stats = pdf_layout_to_docx(job.in_path, job.out_path)
+        stats = pdf_layout_to_docx(job.in_path, job.out_path, flowing=job.target == "docx-ocr")
         out.engine = "layout"
     except Exception as e:  # any layout failure falls back to the flow engine
         error = f"{type(e).__name__}: {e}"

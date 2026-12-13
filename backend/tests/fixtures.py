@@ -1282,3 +1282,136 @@ def typeset_pdf(directory: Path, name: str = "typeset.pdf") -> Path:
     doc.save(str(path))
     doc.close()
     return path
+
+
+LIBERATION_SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"
+LIBERATION_SERIF_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
+LETTER_SIZE = 14.0
+LETTER_LEFT, LETTER_RIGHT, LETTER_INDENT = 85.0, 560.0, 35.0
+LETTER_PITCH = 16.1
+LETTER_PARAGRAPHS = [
+    "The regional office has considered your requests of the first and second of "
+    "November about an electronic service for filing an application and receiving "
+    "a certificate in electronic form with the information entered into the state "
+    "register under your name, and informs you of the following.",
+    "Under article eleven of the law on the register and on the documents that "
+    "confirm citizenship, information from the register is obtained in the way "
+    "the law sets, and the certificate is issued as an extract from the register.",
+    "A certificate is issued on paper or in electronic form within three working "
+    "days of the application, which states the surname, the name and the unique "
+    "number of the record in the register together with the details of a document.",
+    # a line broken by hand (Shift+Enter): Word justifies it, its trailing space too
+    "The certificate states the details of the person and of the document\n"
+    "and is signed with the qualified electronic signature of the officer who issued it.",
+]
+LETTER_PAGE2 = [
+    "At present the electronic filing of such an application and the electronic "
+    "certificate have not been introduced, so for now a paper certificate is obtained "
+    "by applying in person to any territorial office with an identity document.",
+]
+LETTER_HEADER = ("REGIONAL OFFICE", "To Mr Example")
+LETTER_STAMP_PT = (150.0, 700.0, 440.0, 760.0)
+
+
+def _justify(page, words, y, left, right, size, last):
+    """Set one line as Word does: words apart by spaces, the room left over
+    shared among the spaces (a justified line, also one broken by hand), or
+    left alone (the last)."""
+    import fitz
+    font = fitz.Font(fontfile=LIBERATION_SERIF)
+    widths = [font.text_length(w, size) for w in words]
+    space = font.text_length(" ", size)
+    gap = space if last or len(words) < 2 else (right - left - sum(widths)) / (len(words) - 1)
+    x = left
+    for word, width in zip(words, widths):
+        page.insert_text((x, y), word, fontname="lib", fontsize=size)
+        x += width + gap
+
+
+WORD_SPACE_SHRINK = 0.2      # Word (compatibility mode 15) narrows the spaces of a justified line this much to fit a word
+
+
+def _lines(text: str, size: float) -> list[list[str]]:
+    """A paragraph broken as Word breaks a justified one: as many words on a
+    line as fit with its spaces narrowed by up to a fifth, the first line
+    narrower by the indent; a "\n" breaks the line by hand (its last word
+    then ends in "\n")."""
+    import fitz
+    font = fitz.Font(fontfile=LIBERATION_SERIF)
+    space = font.text_length(" ", size)
+    lines, line = [], []
+    for word in text.replace("\n", "\n ").split(" "):
+        if not word:
+            continue
+        room = LETTER_RIGHT - LETTER_LEFT - (0 if lines else LETTER_INDENT)
+        wanted = font.text_length(" ".join([*line, word]), size) - WORD_SPACE_SHRINK * space * len(line)
+        if line and wanted > room:
+            lines.append(line)
+            line = []
+        line.append(word)
+        if word.endswith("\n"):
+            lines.append(line)
+            line = []
+    return [*lines, line] if line else lines
+
+
+def _clear_breaks(text: str, size: float) -> None:
+    """Each line break needs the spaces narrowed by under 15% or over 30%
+    to take the next word: Word stops at 20%, LibreOffice (which also kerns)
+    a little later; a break in between could go either way."""
+    import fitz
+    font = fitz.Font(fontfile=LIBERATION_SERIF)
+    space = font.text_length(" ", size)
+    lines = _lines(text, size)
+    for n, words in enumerate(lines[:-1]):
+        if words[-1].endswith("\n"):
+            continue      # broken by hand
+        room = LETTER_RIGHT - LETTER_LEFT - (LETTER_INDENT if n == 0 else 0)
+        shrink = (font.text_length(" ".join([*words, lines[n + 1][0]]), size) - room) / (space * len(words))
+        assert not 0.15 <= shrink <= 0.30, (text[:30], n, shrink)
+
+
+def _paragraphs(page, paragraphs, y):
+    for text in paragraphs:
+        _clear_breaks(text, LETTER_SIZE)
+        lines = _lines(text, LETTER_SIZE)
+        for n, words in enumerate(lines):
+            left = LETTER_LEFT + (LETTER_INDENT if n == 0 else 0)
+            _justify(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT, LETTER_SIZE,
+                     n == len(lines) - 1)
+            y += LETTER_PITCH
+    return y
+
+
+def letter_pdf(directory: Path, name: str = "letter.pdf") -> Path:
+    """An official letter as a word processor prints it: A4, a serif at 14 pt,
+    paragraphs justified (the spaces widened) with a first-line indent; a
+    two-column header, the addressee, and a stamp that is a black JPEG
+    showing its text through a soft mask; a second page."""
+    import io
+
+    import fitz
+    from PIL import Image, ImageDraw
+    path = directory / name
+    doc = fitz.open()
+    page = doc.new_page(width=595.3, height=841.9)
+    page.insert_font(fontname="lib", fontfile=LIBERATION_SERIF)
+    page.insert_font(fontname="libb", fontfile=LIBERATION_SERIF_BOLD)
+    page.insert_text((90, 120), LETTER_HEADER[0], fontname="libb", fontsize=12)
+    page.insert_text((340, 120), LETTER_HEADER[1], fontname="libb", fontsize=14)
+    _paragraphs(page, LETTER_PARAGRAPHS, 200.0)
+    black = io.BytesIO()
+    Image.new("RGB", (580, 120), (0, 0, 0)).save(black, "JPEG")
+    mask = Image.new("L", (580, 120), 0)
+    ImageDraw.Draw(mask).rectangle((10, 10, 110, 110), fill=255)
+    ImageDraw.Draw(mask).text((130, 40), "SIGNED ELECTRONICALLY", fill=255, font=_font())
+    shown = io.BytesIO()
+    mask.save(shown, "PNG")
+    page.insert_image(fitz.Rect(*LETTER_STAMP_PT), stream=black.getvalue(), mask=shown.getvalue())
+    page = doc.new_page(width=595.3, height=841.9)
+    page.insert_font(fontname="lib", fontfile=LIBERATION_SERIF)
+    page.insert_text((294, 40), "2", fontname="lib", fontsize=12)
+    _paragraphs(page, LETTER_PAGE2, 80.0)
+    doc.save(str(path))
+    doc.close()
+    return path
