@@ -1313,6 +1313,19 @@ LETTER_HEADER = ("REGIONAL OFFICE", "To Mr Example")
 LETTER_STAMP_PT = (150.0, 700.0, 440.0, 760.0)
 
 
+def _shaded(page, words, y, left, right, size, last):
+    """A white box under each word, as Word prints a paragraph with white
+    shading: painted first, the word over it."""
+    import fitz
+    font = fitz.Font(fontfile=LIBERATION_SERIF)
+    widths = [font.text_length(w, size) for w in words]
+    gap = font.text_length(" ", size) if last or len(words) < 2 else (right - left - sum(widths)) / (len(words) - 1)
+    x = left
+    for width in widths:
+        page.draw_rect(fitz.Rect(x, y - size * 0.9, x + width + gap, y + size * 0.25), color=None, fill=(1, 1, 1))
+        x += width + gap
+
+
 def _justify(page, words, y, left, right, size, last):
     """Set one line as Word does: words apart by spaces, the room left over
     shared among the spaces (a justified line, also one broken by hand), or
@@ -1371,12 +1384,14 @@ def _clear_breaks(text: str, size: float) -> None:
         assert not 0.15 <= shrink <= 0.30, (text[:30], n, shrink)
 
 
-def _paragraphs(page, paragraphs, y):
+def _paragraphs(page, paragraphs, y, shaded=False):
     for text in paragraphs:
         _clear_breaks(text, LETTER_SIZE)
         lines = _lines(text, LETTER_SIZE)
         for n, words in enumerate(lines):
             left = LETTER_LEFT + (LETTER_INDENT if n == 0 else 0)
+            if shaded:
+                _shaded(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT, LETTER_SIZE, n == len(lines) - 1)
             _justify(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT, LETTER_SIZE,
                      n == len(lines) - 1)
             y += LETTER_PITCH
@@ -1411,7 +1426,7 @@ def letter_pdf(directory: Path, name: str = "letter.pdf") -> Path:
     page = doc.new_page(width=595.3, height=841.9)
     page.insert_font(fontname="lib", fontfile=LIBERATION_SERIF)
     page.insert_text((294, 40), "2", fontname="lib", fontsize=12)
-    _paragraphs(page, LETTER_PAGE2, 80.0)
+    _paragraphs(page, LETTER_PAGE2, 80.0, shaded=True)      # its words on white boxes
     doc.save(str(path))
     doc.close()
     return path

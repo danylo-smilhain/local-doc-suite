@@ -2194,7 +2194,7 @@ def _soft_mask(src, xref, width, height):
     return mask
 
 
-def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi, masks=False):
+def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi, flowing=False):
     """Графика текстовой страницы -> отдельные объекты Word.
 
     Простые рисунки PDF из prims (плашки и прямые линии, которые не ушли в
@@ -2220,7 +2220,10 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
     # же, как в PDF (полупрозрачная плашка поверх фото, линия поверх картинки).
     # Журнал отрисовки даёт индекс каждого рисунка и каждой картинки.
     order, img_pos, skip = [], [], False
-    for k, (kind, _) in enumerate(page.get_bboxlog()):
+    texts = []      # (place in the paint log, rect) of the text painted
+    for k, (kind, r) in enumerate(page.get_bboxlog()):
+        if kind in ("fill-text", "stroke-text"):
+            texts.append((k, fitz.Rect(r)))
         if kind == "fill-image":
             img_pos.append(k)
         elif kind in ("fill-path", "stroke-path"):
@@ -2263,7 +2266,7 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
                 continue
             if pix.colorspace is None or pix.colorspace.n != 3:
                 pix = fitz.Pixmap(fitz.csRGB, pix)
-            soft = _soft_mask(src, info["xref"], pix.width, pix.height) if masks else None
+            soft = _soft_mask(src, info["xref"], pix.width, pix.height) if flowing else None
             if soft is not None:
                 pix = fitz.Pixmap(pix, soft)
                 img = Image.frombytes("RGBA", (pix.width, pix.height), pix.samples)
@@ -2399,6 +2402,10 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
         box = (it["x"] - pad, it["y"] - pad, it["x"] + it["w"] + pad, it["y"] + it["h"] + pad)
         it["behind"] = not any(box[0] < o[2] and o[0] < box[2] and box[1] < o[3] and o[1] < box[3]
                                for o in boxes)
+        if flowing and any(k > it["pos"] and r.intersects(fitz.Rect(box)) for k, r in texts):
+            # the body text is the document's own (not text boxes above all
+            # objects): what the PDF paints before text lying on it goes behind it
+            it["behind"] = True
         it["z"] = z
         boxes.append(box)
     return items
@@ -2496,7 +2503,7 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             else:
                 try:
                     gfx = _split_page_graphics(src, page, pno, prims, img_infos, clear,
-                                               rects, keep_rot, dpi, masks=flowing)
+                                               rects, keep_rot, dpi, flowing=flowing)
                 except Exception as e:
                     logger.warning(f"Графика стр. {pno + 1} не разделена: {e}")
                     stats.setdefault("graphics_notes", []).append(f"стор. {pno + 1}: {e}")

@@ -125,3 +125,19 @@ def test_plain_pdf_to_word_keeps_its_text_boxes(api, files):
     texts = [re.sub(r"\s+", " ", p.text).strip() for p in body_paragraphs(data)]
     assert not any(t in texts for t in fx.LETTER_PARAGRAPHS)
     assert document_xml(data).count("<w:txbxContent>") > 10
+
+
+@needs_libreoffice
+def test_every_body_line_can_be_seen(api, files):
+    """Boxes the PDF paints under the words (white shading, as Word prints
+    it) stay under the text: the body is now the document's own text, and
+    an object in front of it would hide it."""
+    source = fitz.open(fx.letter_pdf(files))
+    _, data = api.roundtrip(fx.letter_pdf(files), "docx-ocr")
+    (files / "letter.docx").write_bytes(data)
+    _, pdf = api.roundtrip(files / "letter.docx", "pdf")
+    rendered = fitz.open(stream=pdf, filetype="pdf")
+    for old, new in zip(source, rendered):
+        for _, left, right, base in body_lines(old):
+            box = (left, base - fx.LETTER_SIZE * 0.8, right, base + 2)
+            assert dark_share(new, box) > 0.5 * dark_share(old, box), (new.number, base)
