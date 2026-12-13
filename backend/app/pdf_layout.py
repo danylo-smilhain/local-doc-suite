@@ -5,6 +5,7 @@ import math
 import re
 import statistics
 import unicodedata
+from itertools import pairwise
 
 import fitz
 import numpy as np
@@ -1553,7 +1554,18 @@ def _shd_xml(shade):
     return ""
 
 
-def _run_xml(r, size_hp, scale=100, underline=False):
+def _letter_spacing(run) -> int:
+    """A run's letter spacing in twips, as the document set it (Word's
+    "condensed by 0.15 pt": its letters stand that much closer than their
+    advance): the median gap between its letters' boxes, under 1 twip none."""
+    chars = run.get("chars") or ()
+    gaps = [b[0] - a[1] for a, b in pairwise(chars)]
+    if len(gaps) < 3:
+        return 0
+    return round(statistics.median(gaps) * 20)
+
+
+def _run_xml(r, size_hp, scale=100, underline=False, spacing_tw=0):
     f = _xml_escape(r["font"])
     # noProof: красные/синие волнистые линии проверки орфографии на
     # распознанном тексте только мешают (так же сделано в надписях).
@@ -1562,6 +1574,7 @@ def _run_xml(r, size_hp, scale=100, underline=False):
            + ("<w:i/><w:iCs/>" if r.get("italic") else "")
            + "<w:noProof/>"
            + f'<w:color w:val="{r.get("color", "000000")}"/>'
+           + (f'<w:spacing w:val="{spacing_tw}"/>' if spacing_tw else "")
            + (f'<w:w w:val="{scale}"/>' if scale != 100 else "")
            + f'<w:sz w:val="{size_hp}"/><w:szCs w:val="{size_hp}"/>'
            + _u_xml(underline or r.get("underline"))
@@ -2170,7 +2183,8 @@ class _DocxLayoutWriter:
                 sz = max(2, round(r["size"] * 2))
                 inner = ("<w:br/>" if r.get("br") else "<w:tab/>" if r.get("tab")
                          else f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t>')
-                p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr>{inner}</w:r>'))
+                rpr = _run_xml(r, sz, spacing_tw=_letter_spacing(r))
+                p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{rpr}</w:rPr>{inner}</w:r>'))
 
     def _inline_picture(self, p, pic, img: bytes, before: float):
         """A head picture (body_text.Picture) as a paragraph of its own: the

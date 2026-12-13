@@ -1568,6 +1568,7 @@ LETTERHEAD_STAMP_RIGHT = [(396.8, 784.6, "Ministry of Examples"),
                           (383.3, 826.9, "00000-00/E-0000/0000 of 01.12.2026")]
 LETTERHEAD_BARCODE = (410.1, 807.1, "AB>$5C}>h>tR]Q")
 LETTERHEAD_BARCODE_FONT = "TestCODE128"
+LETTERHEAD_CONDENSED_TW = -3    # the header lines are set condensed by 0.15 pt, as on the ministry's form
 LIBERATION_SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 
 
@@ -1632,12 +1633,14 @@ def _picture(path: Path, size: tuple[int, int], seed: int, emblem: bool) -> Path
 
 def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
     """An outgoing letter on a ministry's letterhead, as a word processor
-    sets it: the coat of arms and centred header lines, a number line with
-    typed runs of spaces, the addressee on the right, a justified body, the
+    sets it: the coat of arms and centred header lines (condensed), a
+    number line with typed runs of spaces, the addressee on the right, a justified body, the
     signature on a right tab and the executor in small print."""
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+    from docx.oxml import parse_xml
     from docx.shared import Cm, Pt
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     path = directory / name
     doc = Document()
     section = doc.sections[0]
@@ -1649,7 +1652,7 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
     normal.paragraph_format.space_after, normal.paragraph_format.space_before = Pt(0), Pt(0)
     text_width = section.page_width - section.left_margin - section.right_margin
 
-    def para(text, align=WD_ALIGN_PARAGRAPH.LEFT, size=12, bold=False, before=0, first=0, left=0):
+    def para(text, align=WD_ALIGN_PARAGRAPH.LEFT, size=12, bold=False, before=0, first=0, left=0, spacing=0):
         p = doc.add_paragraph()
         p.alignment = align
         p.paragraph_format.space_before = Pt(before)
@@ -1658,6 +1661,8 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
         for n, line in enumerate(lines):
             run = p.add_run(line)
             run.font.size, run.bold = Pt(size), bold
+            if spacing:
+                run._r.get_or_add_rPr().append(parse_xml(f'<w:spacing {w} w:val="{spacing}"/>'))
             if n < len(lines) - 1:
                 run.add_break()
         return p
@@ -1667,11 +1672,12 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
     p = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
     p.alignment = centre
     p.add_run().add_picture(str(emblem), width=Pt(LETTERHEAD_EMBLEM_PT[0]), height=Pt(LETTERHEAD_EMBLEM_PT[1]))
-    para(LETTERHEAD_HEADER[0], centre, 16, bold=True)
-    para(LETTERHEAD_HEADER[1], centre, 16)
-    para(LETTERHEAD_ADDRESS, centre)
-    para(LETTERHEAD_EMAIL, centre)
-    para(LETTERHEAD_NUMBER_LINE, size=14, before=10)
+    tight = LETTERHEAD_CONDENSED_TW
+    para(LETTERHEAD_HEADER[0], centre, 16, bold=True, spacing=tight)
+    para(LETTERHEAD_HEADER[1], centre, 16, spacing=tight)
+    para(LETTERHEAD_ADDRESS, centre, spacing=tight)
+    para(LETTERHEAD_EMAIL, centre, spacing=tight)
+    para(LETTERHEAD_NUMBER_LINE, size=14, before=10, spacing=tight)
     para(LETTERHEAD_ADDRESSEE[0], bold=True, before=10, left=270)
     para(LETTERHEAD_ADDRESSEE[1], left=270)
     para(LETTERHEAD_SUBJECT, before=12)

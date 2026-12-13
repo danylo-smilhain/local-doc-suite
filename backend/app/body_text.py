@@ -108,7 +108,7 @@ class Paragraph:
             if n == 0 and self.bullet:
                 own = _without_bullet(own)
             elif n == 0 and self.align == "center" and own[0].get("lead"):
-                own[0] = dict(own[0], text=own[0]["lead"] + own[0]["text"], chars=None)     # centred with them
+                own[0] = dict(own[0], text=own[0]["lead"] + own[0]["text"])     # centred with them
             runs += own
             if line.tail:
                 runs.append(dict(runs[-1], text="", tab=True))
