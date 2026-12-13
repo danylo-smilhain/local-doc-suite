@@ -1305,6 +1305,10 @@ LETTER_PARAGRAPHS = [
     # a line broken by hand (Shift+Enter): Word justifies it, its trailing space too
     "The certificate states the details of the person and of the document\n"
     "and is signed with the qualified electronic signature of the officer who issued it.",
+    # broken by hand where no word processor would have pulled the next word up (it
+    # would take narrowing the spaces by 27%): only the trailing spaces tell
+    "A copy of the decision is sent to the applicant by post or by electronic mail\n"
+    "under the rules of the office.",
 ]
 LETTER_PAGE2 = [
     "At present the electronic filing of such an application and the electronic "
@@ -1339,7 +1343,7 @@ def _justify(page, words, y, left, right, size, last):
     gap = space if last or len(words) < 2 else (right - left - sum(widths)) / (len(words) - 1)
     x = left
     for word, width in zip(words, widths):
-        trailing = " " if word.endswith("\n") else ""      # Word prints the space before a hand break
+        trailing = " " * 6 if word.endswith("\n") else ""      # Word fills a hand-broken line out with spaces
         page.insert_text((x, y), word.rstrip("\n") + trailing, fontname="lib", fontsize=size)
         x += width + gap
 
@@ -1436,3 +1440,93 @@ def letter_pdf(directory: Path, name: str = "letter.pdf") -> Path:
     doc.save(str(path))
     doc.close()
     return path
+
+
+CV_MARGINS_CM = {"top": 1.0, "bottom": 1.0, "left": 1.2, "right": 1.2}
+CV_NAME = "ALEX EXAMPLE"
+CV_CONTACTS = ["Kyiv, Ukraine | +380 00 000 0000 | alex@example.com",
+               "Telegram: @example | LinkedIn: linkedin.com/in/example | GitHub: github.com/example"]
+CV_PROFILE = ("Marketing student finishing a bachelor's degree, graduate of an online course for business "
+              "assistants, with an internship at a bank behind him: data collection and analysis, "
+              "comparison tables and reports with recommendations. Automates routine work with AI tools "
+              "and is ready to take on administrative, communication and operational support of a manager.")
+CV_ROLES = [("First Bank - Marketing intern", "15.06.2026 - 10.07.2026"),
+            ("State Technical University", "01.09.2023 - 30.06.2027")]
+CV_BULLETS = [
+    "Automated data collection with scrapers and audited the bank's social media communication: "
+    "two hundred posts over half a year compared with three competitors",
+    "Compared three product lines of the bank with fifteen products of ten competing banks "
+    "on more than twenty parameters in a shared spreadsheet",
+    "Prepared a report on the bank's marketing",
+]
+
+
+def _cv_bullets(doc):
+    """A bullet list as a word processor writes it: "•" hanging 0.4 cm left of the text."""
+    from docx.oxml import parse_xml
+    numbering = doc.part.numbering_part.element
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    numbering.insert(0, parse_xml(
+        f'<w:abstractNum {w} w:abstractNumId="90"><w:multiLevelType w:val="hybridMultilevel"/>'
+        f'<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/>'
+        f'<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="284" w:hanging="227"/></w:pPr></w:lvl></w:abstractNum>'))
+    numbering.append(parse_xml(f'<w:num {w} w:numId="90"><w:abstractNumId w:val="90"/></w:num>'))
+    return 90
+
+
+def cv_docx(directory: Path, name: str = "cv.docx") -> Path:
+    """A one-page CV as people write it in a word processor: narrow margins,
+    a centred name and contact lines, headings with space around them, a
+    justified profile, "role <right tab> dates" lines, bullets that wrap."""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+    from docx.oxml import parse_xml
+    from docx.shared import Cm, Pt
+    path = directory / name
+    doc = Document()
+    section = doc.sections[0]
+    section.page_width, section.page_height = Cm(21.0), Cm(29.7)
+    for side, cm in CV_MARGINS_CM.items():
+        setattr(section, f"{side}_margin", Cm(cm))
+    normal = doc.styles["Normal"]
+    normal.font.name, normal.font.size = "Liberation Serif", Pt(12)
+    normal.paragraph_format.space_after, normal.paragraph_format.space_before = Pt(0), Pt(0)
+    text_width = section.page_width - section.left_margin - section.right_margin
+    bullets = _cv_bullets(doc)
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+    def para(text, align=WD_ALIGN_PARAGRAPH.LEFT, size=12, bold=False, before=0, after=0):
+        p = doc.add_paragraph()
+        p.alignment = align
+        p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(before), Pt(after)
+        run = p.add_run(text)
+        run.font.size, run.bold = Pt(size), bold
+        return p
+
+    def heading(text):
+        para(text, bold=True, before=5, after=2)
+
+    para(CV_NAME, WD_ALIGN_PARAGRAPH.CENTER, size=16, bold=True)
+    for line in CV_CONTACTS:
+        para(line, WD_ALIGN_PARAGRAPH.CENTER)
+    heading("PROFILE")
+    para(CV_PROFILE, WD_ALIGN_PARAGRAPH.JUSTIFY)
+    heading("EXPERIENCE")
+    for n, (role, dates) in enumerate(CV_ROLES):
+        if n:
+            heading("EDUCATION")
+        p = para(f"{role}\t{dates}")
+        p.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
+        if not n:
+            for item in CV_BULLETS:
+                b = para(item)
+                b._p.get_or_add_pPr().insert(0, parse_xml(
+                    f'<w:numPr {w}><w:ilvl w:val="0"/><w:numId w:val="{bullets}"/></w:numPr>'))
+    doc.save(str(path))
+    return path
+
+
+def cv_pdf(directory: Path, name: str = "cv.docx") -> Path:
+    """cv_docx printed to PDF by LibreOffice, as the CV the user converts was."""
+    from app.engines import engine_libreoffice
+    return Path(engine_libreoffice(str(cv_docx(directory, name)), str(directory), "pdf"))

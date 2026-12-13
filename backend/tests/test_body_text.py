@@ -70,3 +70,33 @@ def test_a_line_is_the_size_of_most_of_its_letters():
     marked["runs"].insert(0, mark)
     segments = [full(12, LEFT + 30, 100), marked, line(["end."], LEFT, 132)]
     assert 1 in body_flow(segments).used
+
+
+def test_a_bullet_s_wrapped_line_stays_in_its_item():
+    """The text after a bullet starts at a tab, further than a space: the
+    first line is measured from there, or the next word seems to fit and
+    the item falls apart."""
+    text_x = LEFT + 22                       # the bullet at LEFT + 3, its text 19 pt on
+    bullet = line(["\u2022"] + ["word"] * 12, LEFT + 3, 100)
+    run = bullet["runs"][0]
+    shift = text_x - run["chars"][2][0]
+    run["chars"] = run["chars"][:1] + [(run["chars"][1][0], text_x)] + [(a + shift, b + shift) for a, b in run["chars"][2:]]
+    run["x1"] = run["chars"][-1][1]
+    wrapped = line(["w" * 6], text_x, 116)      # 42 pt: 2 pt too long for the room left after the text
+    segments = [full(12, LEFT + 30, 54), full(14, LEFT, 70), line(["end."], LEFT, 86), bullet, wrapped]
+    assert paragraphs(segments)[-1] == [3, 4]
+
+
+def test_a_full_line_a_word_processor_might_add_to_keeps_its_break():
+    """The next word fits if the spaces narrow by 22%: Word would not take
+    it (20% at most), LibreOffice would; a line break keeps the PDF's line
+    in both."""
+    first = full(12, LEFT + 30, 100)
+    room = RIGHT - (LEFT + 30)
+    words = 12 * 4 * LETTER
+    spaces = 12 * SPACE
+    word = round((room - words - spaces * (1 - 0.22)) / LETTER)      # fits at 22%
+    segments = [first, line(["w" * word] + ["word"] * 12, LEFT, 116, RIGHT), line(["w" * 20, "end."], LEFT, 132),
+                full(14, LEFT, 150)]
+    flow = body_flow(segments)
+    assert flow.paragraphs[0].breaks == {0}

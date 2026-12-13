@@ -60,8 +60,9 @@ def test_a_line_broken_by_hand_stays_broken(api, files):
     the word up otherwise."""
     _, data = api.roundtrip(fx.letter_pdf(files), "docx-ocr")
     paragraphs = body_paragraphs(data)
-    broken = [p for p in paragraphs if "the details of the person" in p.text]
-    assert len(broken) == 1 and "of the document\nand is signed" in broken[0].text
+    broken = [p for p in paragraphs if "the details of the person" in p.text or "by electronic mail" in p.text]
+    assert len(broken) == 2
+    assert "of the document\nand is signed" in broken[0].text and "electronic mail\nunder the rules" in broken[1].text
     assert not any("\n" in p.text for p in paragraphs if p not in broken)      # no break the PDF did not make
 
 
@@ -85,8 +86,9 @@ def test_the_body_breaks_into_the_same_lines_as_the_pdf(api, files):
     for old, new in zip(source, rendered):
         want, got = body_lines(old), body_lines(new)
         assert [t for t, *_ in got] == [t for t, *_ in want]
+        edge = 1.5 + fx.LETTER_JITTER      # the PDF's lines stand off their edges on purpose
         for (_, l0, r0, y0), (_, l1, r1, y1) in zip(want, got):
-            assert abs(l1 - l0) < 1.5 and abs(r1 - r0) < 1.5 and abs(y1 - y0) < 2.0, (l0, r0, y0, l1, r1, y1)
+            assert abs(l1 - l0) < edge and abs(r1 - r0) < edge and abs(y1 - y0) < 2.0, (l0, r0, y0, l1, r1, y1)
 
 
 @needs_libreoffice

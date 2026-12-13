@@ -70,6 +70,7 @@ LAYOUT_MAX_EXPAND_EM = 0.15    # растяжение интервалом (в �
 #              свой, и строки могут стать шире/уже).
 LAYOUT_FONT_MODE = "fallback"
 FLOW_DESCENT = 0.216           # a serif's descent, em: where exact line spacing puts the baseline
+FLOW_MIN_BOTTOM = 1.0          # pt: a bottom margin is never 0
 FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
 
 _EMU_PER_PT = 12700
@@ -1840,6 +1841,7 @@ def _table_xml(t, loose_h=()):
 class _DocxLayoutWriter:
     def __init__(self, flowing: bool = False):
         self.flowing = flowing      # PDF -> Word (with OCR): see pdf_layout_to_docx
+        self._lists: dict[tuple, int] = {}      # (mark, left, hanging) -> numId of its bullet list
         self.doc = Document()
         self._id = 1
         self._z = 1000
@@ -2068,31 +2070,37 @@ class _DocxLayoutWriter:
         )
         self._append(xml)
 
-    def add_flow(self, flow: Flow, page_w: float):
-        """The page's body text as the document's own paragraphs (see
-        body_text): the section's margins are the column, so the word
-        processor breaks the lines itself, and as the PDF did when it has the
-        same font. The first paragraph is the page's anchor paragraph.
+    def add_flow(self, flow: Flow, page_w: float, page_h: float):
+        """The page's text as the document's own paragraphs (see body_text):
+        the section's margins are the column, so the word processor breaks
+        the lines itself, and as the PDF did when it has the same font. The
+        first paragraph is the page's anchor paragraph.
 
         Exact line spacing puts a line's baseline its pitch less the font's
-        descent below the line's top; from that the top margin and the
-        space before each paragraph follow."""
+        descent below the line's top: the top margin is the first line's
+        top, and the space before each paragraph follows from the
+        baselines. A PDF keeps no bottom margin: the gap below the page's
+        lowest text, or the top margin if that is less (pages set top and
+        bottom alike)."""
         section = self.doc.sections[-1]
-        first = flow.paragraphs[0]
-        top = first.lines[0].baseline - first.pitch + FLOW_DESCENT * first.lines[0].size
+        top = max(0.0, flow.top)
         section.left_margin = Twips(int(flow.left * 20))
         section.right_margin = Twips(int((page_w - flow.right) * 20))
-        section.top_margin = Twips(max(0, round(top * 20)))
+        section.top_margin = Twips(round(top * 20))
+        section.bottom_margin = Twips(round(max(FLOW_MIN_BOTTOM, min(page_h - flow.bottom, top)) * 20))
         prev = None
         for n, para in enumerate(flow.paragraphs):
             p = self.para._p if n == 0 else self.doc.add_paragraph()._p
             before = 0.0 if prev is None else max(0.0, para.lines[0].baseline - prev.lines[-1].baseline - para.pitch)
-            indent = (f'w:firstLine="{_tw(para.indent)}"' if para.indent >= 0
-                      else f'w:hanging="{_tw(-para.indent)}"')
+            first = (f'w:firstLine="{_tw(para.first)}"' if para.first >= 0
+                     else f'w:hanging="{_tw(-para.first)}"')
+            numbered = (f'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="{self._bullet(para)}"/></w:numPr>'
+                        if para.bullet else "")
+            tabs = f'<w:tabs><w:tab w:val="right" w:pos="{_tw(para.tab)}"/></w:tabs>' if para.tab else ""
             head = para.lines[0].runs[0]
-            ppr = (f'<w:pPr {_NS_DECL}><w:spacing w:before="{_tw(before)}" w:after="0" '
+            ppr = (f'<w:pPr {_NS_DECL}>{numbered}{tabs}<w:spacing w:before="{_tw(before)}" w:after="0" '
                    f'w:line="{_tw(para.pitch)}" w:lineRule="exact"/>'
-                   f'<w:ind w:left="0" w:right="0" {indent}/><w:jc w:val="{para.align}"/>'
+                   f'<w:ind w:left="{_tw(para.left)}" w:right="0" {first}/><w:jc w:val="{para.align}"/>'
                    f'{_mark_rpr(head["font"], max(2, round(head["size"] * 2)))}</w:pPr>')
             old = p.find(qn("w:pPr"))
             if old is not None:
@@ -2100,13 +2108,28 @@ class _DocxLayoutWriter:
             p.insert(0, fitz_safe_fromstring(ppr))
             for r in para.runs:
                 sz = max(2, round(r["size"] * 2))
-                if r.get("br"):
-                    p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr><w:br/></w:r>'))
-                    continue
-                p.append(fitz_safe_fromstring(
-                    f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr>'
-                    f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t></w:r>'))
+                inner = ("<w:br/>" if r.get("br") else "<w:tab/>" if r.get("tab")
+                         else f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t>')
+                p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr>{inner}</w:r>'))
             prev = para
+
+    def _bullet(self, para) -> int:
+        """The list (numId) of a bulleted paragraph: one for each mark and
+        indent, as a word processor keeps a list style."""
+        key = (para.bullet, _tw(para.left), _tw(-para.first))
+        if key not in self._lists:
+            numbering = self.doc.part.numbering_part.element
+            num_id = 900 + len(self._lists)
+            mark = _xml_escape(para.bullet)
+            numbering.insert(0, fitz_safe_fromstring(
+                f'<w:abstractNum {_NS_DECL} w:abstractNumId="{num_id}"><w:multiLevelType w:val="hybridMultilevel"/>'
+                f'<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="{mark}"/>'
+                f'<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{key[1]}" w:hanging="{key[2]}"/></w:pPr></w:lvl>'
+                f'</w:abstractNum>'))
+            numbering.append(fitz_safe_fromstring(
+                f'<w:num {_NS_DECL} w:numId="{num_id}"><w:abstractNumId w:val="{num_id}"/></w:num>'))
+            self._lists[key] = num_id
+        return self._lists[key]
 
     def _modern_compat(self):
         """Шаблон python-docx помечен как Word 2010 (compatibilityMode 14),
@@ -2590,7 +2613,7 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
                             segments.append({"runs": [run]})
             flow = body_flow(segments) if flowing and text_page else None
             if flow:
-                writer.add_flow(flow, w_pt)
+                writer.add_flow(flow, w_pt, h_pt)
                 segments = [sg for i, sg in enumerate(segments) if i not in flow.used]
             for seg in segments:
                 writer.add_text_segment(seg)

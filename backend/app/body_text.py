@@ -1,37 +1,49 @@
-"""The body text of a typeset page as the document's own paragraphs, for
-PDF -> Word (with OCR): justified, indented, editable, breaking into the
-same lines as the PDF when the word processor has the same font.
+"""The text of a typeset page as the document's own paragraphs, for
+PDF -> Word (with OCR): aligned, indented, bulleted, editable, breaking into
+the same lines as the PDF when the word processor has the same font.
 
 Glossary
 - line: one segment of pdf_layout._collect_page_text: runs on one baseline.
 - ink edges: where a line's first and last visible letters begin and end
   (a trailing space, widened in a justified line, is not ink).
 - body size: the type size most of the page's letters are set in.
-- column: the left and right edges the page's body lines share.
-- body line: a line in the body size, starting in the column (a header's
-  second column starts far right of it), its letters not set far apart.
-- paragraph: body lines one after another; a new one starts at an indented
-  line, after a line that ends short of the column, at a larger gap or at a
-  change of size.
+- column: the left and right edges the page's body-size lines share.
+- flow line: a line inside the column, its letters not set far apart, with
+  nothing else on its baseline but, at most, a tail.
+- tail: text on a line's baseline that ends at the column's right edge (a
+  date after a job title): the line's text, a tab, the tail on a right tab.
+- wrap: a line ends where it does because the next line's first word would
+  not have fitted on it. A line the next word would have fitted on ends a
+  paragraph, or, if it is full, was broken by hand.
+- bullet: a mark ("•") opening a paragraph whose wrapped lines start where
+  the text after it does: a list paragraph with a hanging indent.
+- paragraph: flow lines that wrap one into the next, in one size, at an even
+  pitch, their wrapped lines starting at one left edge.
 - pitch: the distance between the baselines of a paragraph's lines.
-- break by hand: a line broken where the next line's first word would have
-  fitted on it (Shift+Enter in Word); the paragraph keeps it as a line break,
-  or the word processor would pull the word up.
+- break by hand: a full line the next word would have fitted on, or whose
+  trailing spaces run on past the column's edge (Word fills a line broken
+  by Shift+Enter out with spaces): the paragraph keeps a line break there.
 """
 from __future__ import annotations
 
+import re
 import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import pairwise
 
 EDGE_PT = 2.0            # edges this close are the same edge
-JUSTIFIED_PT = 1.0       # a line ending this close to the column's right edge is full
 SAME_SIZE_PT = 0.3
-MAX_GAP_PITCHES = 1.45   # a larger gap between lines starts a paragraph
+GAP_PT = 1.0             # a gap this much over the pitch starts a paragraph (space before or after)
 SET_APART_SIZES = 3.0    # letters this far apart in a line were placed, not set (a signature line)
-SHRINK = 0.3             # a word processor may narrow a justified line's spaces this much to fit a word
+SHRINK = 0.25            # Word narrows a justified line's spaces up to 20% to fit a word, LibreOffice
+                         # (which kerns) a little more: a full line the next word would fit on within
+                         # this keeps a line break, so both break where the PDF does
 SPACE_EM = 0.25          # a space's width, em (Times 0.25, Arial 0.278: SHRINK covers the difference)
+FILLED_EM = 0.6          # trailing spaces this far past the column's edge fill out a line broken by hand
+DESCENT_EM = 0.216       # below the baseline, em: where a line's box ends
+LEADING = 1.15           # a line's natural height, em: a paragraph of one line has no pitch of its own
+BULLETS = "•◦▪●■–—-*·"
 
 
 @dataclass(frozen=True)
@@ -39,43 +51,82 @@ class Line:
     index: int           # the segment's place in the page's list
     runs: tuple
     left: float
-    right: float
+    right: float         # with a tail, the tail's
     baseline: float
     size: float
     words: tuple         # the advance of each word, in the PDF's own font (empty if unknown)
+    tail: tuple = ()     # runs on the right tab
+    tail_index: int = -1
+    reach: float = 0.0   # where the line's trailing spaces end
 
 
 @dataclass
 class Paragraph:
     lines: list[Line]
-    align: str           # "both" (justified) or "left"
-    indent: float        # first line from the column's left edge, pt
+    align: str           # "center", "both" (justified) or "left"
+    left: float          # where the wrapped lines start, from the column's left edge, pt
+    first: float         # the first line from there (negative: hanging), pt
     pitch: float
     breaks: frozenset = frozenset()      # lines (by place) broken by hand
+    bullet: str = ""     # the list mark, taken out of the text
+    tab: float = 0.0     # a right tab stop, from the column's left edge (0: none)
 
     @property
     def runs(self) -> list[dict]:
         """The lines' runs one after another: a space where a line wraps,
-        a line break ("br") where it was broken by hand."""
+        a line break ("br") where it was broken by hand, a tab ("tab")
+        before a tail; the bullet left out."""
         runs: list[dict] = []
         for n, line in enumerate(self.lines):
             if n - 1 in self.breaks:
                 runs.append(dict(runs[-1], text="", br=True))
             elif n and not runs[-1]["text"].endswith(("\u00ad", " ")):
                 runs.append(dict(runs[-1], text=" "))
-            runs += [dict(r) for r in line.runs]
-        return runs
+            own = [dict(r) for r in line.runs]
+            if n == 0 and self.bullet:
+                own = _without_bullet(own)
+            runs += own
+            if line.tail:
+                runs.append(dict(runs[-1], text="", tab=True))
+                runs += [dict(r) for r in line.tail]
+        return _single_spaces(runs)
 
 
 @dataclass
 class Flow:
     left: float
     right: float
+    top: float           # the top of the first flow line
+    bottom: float        # the bottom of the lowest text on the page
     paragraphs: list[Paragraph] = field(default_factory=list)
 
     @property
     def used(self) -> set[int]:
-        return {line.index for p in self.paragraphs for line in p.lines}
+        return {i for p in self.paragraphs for line in p.lines for i in (line.index, line.tail_index) if i >= 0}
+
+
+def _single_spaces(runs: list[dict]) -> list[dict]:
+    """One space between words: a PDF may widen a justified line's spaces
+    with filler spaces after them ("reports  with"), which are not text."""
+    out, after_space = [], False
+    for r in runs:
+        if r.get("br") or r.get("tab"):
+            out.append(r)
+            after_space = False
+            continue
+        text = re.sub(r" {2,}", " ", r["text"])
+        if after_space:
+            text = text.lstrip(" ")
+        if text:
+            out.append(dict(r, text=text))
+            after_space = text.endswith(" ")
+    return out
+
+
+def _without_bullet(runs: list[dict]) -> list[dict]:
+    head = runs[0]["text"].lstrip()
+    runs[0] = dict(runs[0], text=head[1:].lstrip(), chars=None)
+    return [r for r in runs if r["text"]] or runs[:1]
 
 
 def _widest_gap(runs) -> float:
@@ -113,23 +164,86 @@ def _line(index: int, seg: dict) -> Line | None:
     for r in inked:
         weight[round(r["size"], 1)] += len(r["text"])
     return Line(index, tuple(runs), inked[0]["x0"], right, inked[0]["origin_y"], weight.most_common(1)[0][0],
-                _words(runs))
+                _words(runs), reach=max(right, last["x1"]))
 
 
 def _common(values: list[float]) -> tuple[float, int]:
-    """The edge most values lie within EDGE_PT of (their median: lines
-    stand a little off their edge), and how many do."""
+    """The edge most values lie within EDGE_PT of (their mean: lines stand
+    a little off their edge, either way), and how many do."""
     best, count = values[0], 0
     for v in values:
         near = [w for w in values if abs(w - v) <= EDGE_PT]
         if len(near) > count:
-            best, count = statistics.median(near), len(near)
+            best, count = statistics.fmean(near), len(near)
     return best, count
 
 
+def _column(lines: list[Line], size: float) -> tuple[float, float] | None:
+    body = [ln for ln in lines if abs(ln.size - size) <= SAME_SIZE_PT and _widest_gap(ln.runs) < SET_APART_SIZES * size]
+    if len(body) < 2:
+        return None
+    right, full = _common([ln.right for ln in body])
+    lefts = [ln.left for ln in body]
+    shared = [v for v in lefts if sum(abs(w - v) <= EDGE_PT for w in lefts) >= 2]
+    if full < 2 or not shared:
+        return None
+    first = min(shared)      # the column's edge is the leftmost one lines share (an indent is right of it)
+    return statistics.fmean([v for v in lefts if abs(v - first) <= EDGE_PT]), right
+
+
+def _flow_lines(lines: list[Line], left: float, right: float) -> list[Line]:
+    """The lines inside the column, one to a baseline; a line and a tail
+    ending at the column's edge make one line."""
+    inside = [ln for ln in lines if ln.left >= left - EDGE_PT and ln.right <= right + EDGE_PT
+              and _widest_gap(ln.runs) < SET_APART_SIZES * ln.size]
+    rows: dict[int, list[Line]] = {}
+    for ln in sorted(lines, key=lambda ln: ln.baseline):
+        row = next((k for k in rows if abs(rows[k][0].baseline - ln.baseline) < 0.5 * ln.size), None)
+        rows.setdefault(row if row is not None else len(rows), []).append(ln)
+    found = []
+    for row in rows.values():
+        row = sorted(row, key=lambda ln: ln.left)
+        if len(row) == 1 and row[0] in inside:
+            found.append(row[0])
+        elif (len(row) == 2 and row[0] in inside and row[1] in inside
+              and abs(row[1].right - right) <= EDGE_PT and row[1].left - row[0].right > 2 * row[0].size):
+            head, tail = row
+            found.append(Line(head.index, head.runs, head.left, tail.right, head.baseline, head.size,
+                              head.words, tuple(tail.runs), tail.index))
+    return sorted(found, key=lambda ln: ln.baseline)
+
+
+def _bullet_text_x(line: Line) -> float | None:
+    """Where the text after a line's bullet starts; None if it has none."""
+    run = line.runs[0]
+    text = run["text"].lstrip()
+    if len(text) < 2 or text[0] not in BULLETS or not text[1].isspace() or not run.get("chars"):
+        return None
+    lead = len(run["text"]) - len(text)
+    rest = text[1:].lstrip()
+    at = lead + len(text) - len(rest)
+    if at < len(run["chars"]) and len(run["chars"]) == len(run["text"]):
+        return run["chars"][at][0]
+    return None
+
+
+def _fits(a: Line, b: Line, right: float, shrink: float) -> bool:
+    """b's first word would have fitted on a (its spaces narrowed by shrink).
+    A bulleted line is measured from where its text starts (a tab after
+    the bullet is wider than a space)."""
+    if not (a.words and b.words):
+        return False
+    start, words = a.left, a.words
+    text_x = _bullet_text_x(a)
+    if text_x is not None:
+        start, words = text_x, a.words[1:]
+    wanted = sum(words) + len(words) * SPACE_EM * a.size * (1 - shrink) + b.words[0]
+    return wanted <= right - start
+
+
 def body_flow(segments: list[dict]) -> Flow | None:
-    """The page's column and its paragraphs; None when the page has no body
-    text set in a column (a title page, a form, a slide)."""
+    """The page's column and its paragraphs; None when the page has no text
+    set in a column (a title page, a form, a slide)."""
     lines = [ln for ln in (_line(i, s) for i, s in enumerate(segments)) if ln]
     if not lines:
         return None
@@ -137,49 +251,81 @@ def body_flow(segments: list[dict]) -> Flow | None:
     for ln in lines:
         letters[ln.size] += sum(len(r["text"]) for r in ln.runs)
     size = letters.most_common(1)[0][0]
-    alone = [ln for ln in lines if abs(ln.size - size) <= SAME_SIZE_PT
-             and _widest_gap(ln.runs) < SET_APART_SIZES * size]
-    if len(alone) < 2:
+    column = _column(lines, size)
+    if column is None:
         return None
-    right, full = _common([ln.right for ln in alone])
-    if full < 2:
+    left, right = column
+    flow_lines = _flow_lines(lines, left, right)
+    if not flow_lines:
         return None
-    lefts = [ln.left for ln in alone]
-    shared = [v for v in lefts if sum(abs(w - v) <= EDGE_PT for w in lefts) >= 2]
-    if not shared:
-        return None
-    first = min(shared)      # the column's edge is the leftmost one lines share (an indent is right of it)
-    left = statistics.median([v for v in lefts if abs(v - first) <= EDGE_PT])
-    body = sorted((ln for ln in alone if left - EDGE_PT <= ln.left <= left + 6 * size
-                   and ln.right <= right + EDGE_PT), key=lambda ln: ln.baseline)
-    flow = Flow(left, right)
-    groups: list[list[Line]] = []
-    for ln in body:
-        prev = groups[-1][-1] if groups else None
-        if (prev is None or ln.left > left + EDGE_PT or prev.right < right - JUSTIFIED_PT
-                or ln.baseline - prev.baseline > MAX_GAP_PITCHES * 1.2 * size):
-            groups.append([ln])
-        else:
-            groups[-1].append(ln)
-    gaps = [b.baseline - a.baseline for g in groups for a, b in pairwise(g)]
-    typical = statistics.median(gaps) if gaps else 1.15 * size
-    space = SPACE_EM * size
-    for g in groups:
-        inner = [b.baseline - a.baseline for a, b in pairwise(g)]
-        full_lines = all(ln.right >= right - JUSTIFIED_PT for ln in g[:-1])
-        flow.paragraphs.append(Paragraph(g, "both" if len(g) > 1 and full_lines else "left",
-                                         g[0].left - left, statistics.median(inner) if inner else typical,
-                                         _broken_by_hand(g, right, space)))
+    gaps = [b.baseline - a.baseline for a, b in pairwise(flow_lines)
+            if abs(a.size - b.size) <= SAME_SIZE_PT and b.baseline - a.baseline < 1.6 * a.size]
+    leading = statistics.median(gaps) / size if gaps else LEADING      # the page's pitch, em
+    flow = Flow(left, right, 0.0, max(ln.baseline + DESCENT_EM * ln.size for ln in lines))
+    for group in _paragraphs(flow_lines, left, right, leading):
+        flow.paragraphs.append(_paragraph(group, left, right))
+    first = flow.paragraphs[0]
+    flow.top = first.lines[0].baseline - first.pitch + DESCENT_EM * first.lines[0].size
     return flow
 
 
-def _broken_by_hand(lines: list[Line], right: float, space: float) -> frozenset:
-    """The lines the next line's first word would have fitted on, its spaces
-    narrowed by up to SHRINK: a word processor would pull the word up."""
-    found = set()
-    for n, (a, b) in enumerate(pairwise(lines)):
-        if a.words and b.words:
-            wanted = sum(a.words) + len(a.words) * space * (1 - SHRINK) + b.words[0]
-            if wanted <= right - a.left:
-                found.add(n)
-    return frozenset(found)
+def _paragraphs(lines: list[Line], left: float, right: float, leading: float) -> list[list[Line]]:
+    groups: list[list[Line]] = []
+    for ln in lines:
+        group = groups[-1] if groups else None
+        if group is None or not _continues(group, ln, left, right, leading):
+            groups.append([ln])
+        else:
+            group.append(ln)
+    return groups
+
+
+def _continues(group: list[Line], ln: Line, left: float, right: float, leading: float) -> bool:
+    """ln is the next line of the paragraph group has begun (leading: the
+    page's pitch, em, for a group of one line)."""
+    prev = group[-1]
+    pitch = prev.baseline - group[-2].baseline if len(group) > 1 else leading * prev.size
+    if (prev.tail or ln.tail or abs(ln.size - prev.size) > SAME_SIZE_PT
+            or ln.baseline - prev.baseline > pitch + GAP_PT):
+        return False
+    if len(group) > 1:
+        starts = [group[1].left]
+    else:      # after a first line: the column's edge, the first line's own (an indented block), or after a bullet
+        starts = [left, group[0].left, _bullet_text_x(group[0])]
+    if not any(s is not None and abs(ln.left - s) <= EDGE_PT for s in starts):
+        return False
+    full = prev.right >= right - EDGE_PT
+    return full or not _fits(prev, ln, right, 0.0)
+
+
+def _centred(ln: Line, left: float, right: float) -> bool:
+    return (ln.right < right - EDGE_PT and ln.left > left + EDGE_PT
+            and abs((ln.left + ln.right) / 2 - (left + right) / 2) <= EDGE_PT)
+
+
+def _paragraph(group: list[Line], left: float, right: float) -> Paragraph:
+    inner = [b.baseline - a.baseline for a, b in pairwise(group)]
+    pitch = statistics.median(inner) if inner else LEADING * group[0].size
+    head = group[0]
+    bullet_x = _bullet_text_x(head)
+    tab = right - left if head.tail else 0.0
+    if all(_centred(ln, left, right) for ln in group):
+        return Paragraph(group, "center", 0.0, 0.0, pitch)
+    full = all(ln.right >= right - EDGE_PT for ln in group[:-1])
+    align = "both" if len(group) > 1 and full else "left"
+    breaks = _broken_by_hand(group, right) if align == "both" else frozenset()
+    if bullet_x is not None:
+        mark = head.runs[0]["text"].lstrip()[0]
+        return Paragraph(group, align, bullet_x - left, head.left - bullet_x, pitch, breaks, mark, tab)
+    wrapped = statistics.median(ln.left for ln in group[1:]) if len(group) > 1 else left
+    if abs(wrapped - left) <= EDGE_PT:
+        wrapped = left      # at the column's edge, a little off as lines stand
+    return Paragraph(group, align, wrapped - left, head.left - wrapped, pitch, breaks, "", tab)
+
+
+def _broken_by_hand(lines: list[Line], right: float) -> frozenset:
+    """The full lines the next line's first word would have fitted on, its
+    spaces narrowed by up to SHRINK (a word processor would pull the word
+    up), or whose trailing spaces run on past the column's edge."""
+    return frozenset(n for n, (a, b) in enumerate(pairwise(lines))
+                     if _fits(a, b, right, SHRINK) or a.reach > right + FILLED_EM * a.size)
