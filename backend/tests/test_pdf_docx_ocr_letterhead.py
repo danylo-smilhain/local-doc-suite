@@ -53,6 +53,20 @@ def test_the_stamp_stays_whole_where_it_was_printed(api, files):
         assert any(line in re.sub(r"\s+", " ", b) for b in boxes), (line, boxes)
 
 
+@needs_libreoffice
+def test_the_page_renders_line_for_line_as_the_pdf(api, files):
+    source = fitz.open(fx.letterhead_pdf(files))
+    data, _ = converted(api, files)
+    page = rendered(api, files, data)
+    assert len(page) == 1
+    want = sorted((ln for ln in lines(source[0]) if ln[0] != fx.LETTERHEAD_BARCODE[2]),      # bars, a picture
+                  key=lambda t: (round(t[3]), t[1]))
+    got = sorted(lines(page[0]), key=lambda t: (round(t[3]), t[1]))
+    assert [t for t, *_ in got] == [t for t, *_ in want]
+    for (text, l0, r0, y0), (_, l1, r1, y1) in zip(want, got):
+        assert abs(l1 - l0) < 1.5 and abs(r1 - r0) < 1.5 and abs(y1 - y0) < 2.0, (text, l0, r0, y0, l1, r1, y1)
+
+
 def _pictures(doc):
     """(rect in pt, image) of every picture placed on the page."""
     from PIL import Image
@@ -121,3 +135,10 @@ def test_typed_runs_of_spaces_are_kept(api, files):
     assert [w for w, _ in got] == [w for w, _ in want]
     for (word, x0), (_, x1) in zip(want, got):
         assert abs(x1 - x0) <= 2.0, (word, x0, x1)
+
+
+@needs_libreoffice
+def test_a_line_typed_with_spaces_in_front_stays_centred(api, files):
+    _, doc = converted(api, files)
+    line = next(p for p in body(doc) if "e-mail:" in p.text)
+    assert line.alignment == WD_ALIGN_PARAGRAPH.CENTER

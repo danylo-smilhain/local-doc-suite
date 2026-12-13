@@ -6,6 +6,8 @@ Glossary
 - line: one segment of pdf_layout._collect_page_text: runs on one baseline.
 - ink edges: where a line's first and last visible letters begin and end
   (a trailing space, widened in a justified line, is not ink).
+- start: where a line begins, its typed leading spaces included: a word
+  processor centres a line with them.
 - body size: the type size most of the page's letters are set in.
 - column: the left and right edges the page's body-size lines share.
 - flow line: a line inside the column, its letters not set far apart, with
@@ -64,6 +66,7 @@ class Line:
     tail: tuple = ()     # runs on the right tab
     tail_index: int = -1
     reach: float = 0.0   # where the line's trailing spaces end
+    start: float = 0.0   # where its leading spaces begin (its left without any)
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,8 @@ class Paragraph:
             own = [dict(r) for r in line.runs]
             if n == 0 and self.bullet:
                 own = _without_bullet(own)
+            elif n == 0 and self.align == "center" and own[0].get("lead"):
+                own[0] = dict(own[0], text=own[0]["lead"] + own[0]["text"], chars=None)     # centred with them
             runs += own
             if line.tail:
                 runs.append(dict(runs[-1], text="", tab=True))
@@ -184,7 +189,7 @@ def _line(index: int, seg: dict) -> Line | None:
     for r in inked:
         weight[round(r["size"], 1)] += len(r["text"])
     return Line(index, tuple(runs), inked[0]["x0"], right, inked[0]["origin_y"], weight.most_common(1)[0][0],
-                _words(runs), reach=max(right, last["x1"]))
+                _words(runs), reach=max(right, last["x1"]), start=inked[0].get("start", inked[0]["x0"]))
 
 
 def _common(values: list[float]) -> tuple[float, int]:
@@ -229,7 +234,7 @@ def _flow_lines(lines: list[Line], left: float, right: float, size: float) -> li
               and abs(row[1].right - right) <= EDGE_PT and row[1].left - row[0].right > 2 * row[0].size):
             head, tail = row
             found.append(Line(head.index, head.runs, head.left, tail.right, head.baseline, head.size,
-                              head.words, tuple(tail.runs), tail.index))
+                              head.words, tuple(tail.runs), tail.index, start=head.start))
         elif len(row) > 1:
             split.append(row[0])
     stamped = {ln.index for ln in _stamps(lines, split, size)}
@@ -363,8 +368,8 @@ def _continues(group: list[Line], ln: Line, left: float, right: float, leading: 
 
 
 def _centred(ln: Line, left: float, right: float) -> bool:
-    return (ln.right < right - EDGE_PT and ln.left > left + EDGE_PT
-            and abs((ln.left + ln.right) / 2 - (left + right) / 2) <= EDGE_PT)
+    return (ln.right < right - EDGE_PT and ln.start > left + EDGE_PT
+            and abs((ln.start + ln.right) / 2 - (left + right) / 2) <= EDGE_PT)
 
 
 def _paragraph(group: list[Line], left: float, right: float) -> Paragraph:

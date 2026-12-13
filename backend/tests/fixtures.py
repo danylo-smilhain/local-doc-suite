@@ -1568,7 +1568,7 @@ LETTERHEAD_STAMP_RIGHT = [(396.8, 784.6, "Ministry of Examples"),
                           (383.3, 826.9, "00000-00/E-0000/0000 of 01.12.2026")]
 LETTERHEAD_BARCODE = (410.1, 807.1, "AB>$5C}>h>tR]Q")
 LETTERHEAD_BARCODE_FONT = "TestCODE128"
-CARLITO = "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf"
+LIBERATION_SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
 
 
 def barcode_font(directory: Path) -> Path:
@@ -1690,14 +1690,14 @@ def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
 
 def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     """letterhead_docx printed to PDF by LibreOffice, then stamped by a
-    document system: a QR code, two columns of small print, a barcode."""
+    document system: a QR code, two columns of small print (a sans serif), a barcode."""
     import fitz
 
     from app.engines import engine_libreoffice
     printed = Path(engine_libreoffice(str(letterhead_docx(directory, name)), str(directory), "pdf"))
     doc = fitz.open(printed)
     page = doc[0]
-    page.insert_font(fontname="stamp", fontfile=CARLITO)
+    page.insert_font(fontname="stamp", fontfile=LIBERATION_SANS)
     page.insert_font(fontname="bars", fontfile=str(barcode_font(directory)))
     qr = _picture(directory / "qr.png", (290, 290), 7, emblem=False)
     page.insert_image(fitz.Rect(*LETTERHEAD_QR_PT), filename=str(qr))

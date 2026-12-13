@@ -152,3 +152,18 @@ def test_a_picture_over_the_text_opens_the_page():
     assert body_flow(segments).top > 50
     beside = body_flow(segments, [*pictures, (RIGHT - 40, 20, RIGHT, 30)])      # by the coat of arms
     assert [p.index for p in beside.pictures] == [1]
+
+
+def test_a_line_typed_with_spaces_in_front_is_centred_with_them():
+    """pdf_layout moves typed leading spaces into the line's left ("start"
+    keeps where they began): the line is centred with them, and keeps them."""
+    words = ["e-mail:", "office"]
+    width = sum(len(w) for w in words) * LETTER + SPACE
+    start = (LEFT + RIGHT) / 2 - (width + 2 * SPACE) / 2       # two spaces, then the words
+    centred = line(words, start + 2 * SPACE, 120)
+    centred["runs"][0].update(lead="  ", start=start)
+    segments = [full(12, LEFT + 30, 100), centred, full(12, LEFT + 30, 140), full(14, LEFT, 156),
+                line(["end."], LEFT, 172)]
+    para = next(p for p in body_flow(segments).paragraphs if p.lines[0].index == 1)
+    assert para.align == "center"
+    assert para.runs[0]["text"].startswith("  e-mail:")

@@ -459,6 +459,7 @@ def _collect_page_text(page, bars_as_text: bool = True):
                 if len(stripped) != len(first["text"]):
                     font = _metric_font(first["fam"], first["bold"], first["italic"])
                     lead = first["text"][:len(first["text"]) - len(stripped)]
+                    first["lead"], first["start"] = lead, first["x0"]     # typed spaces, where they start
                     if first.get("chars"):
                         first["chars"] = first["chars"][len(lead):]
                         first["x0"] = first["chars"][0][0] if first["chars"] else first["x0"]
