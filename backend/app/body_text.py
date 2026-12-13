@@ -8,8 +8,8 @@ Glossary
   (a trailing space, widened in a justified line, is not ink).
 - body size: the type size most of the page's letters are set in.
 - column: the left and right edges the page's body lines share.
-- body line: a line in the body size, starting in the column, with no other
-  line on its baseline (a header set in two columns is not body text).
+- body line: a line in the body size, starting in the column (a header's
+  second column starts far right of it), its letters not set far apart.
 - paragraph: body lines one after another; a new one starts at an indented
   line, after a line that ends short of the column, at a larger gap or at a
   change of size.
@@ -31,6 +31,7 @@ SAME_SIZE_PT = 0.3
 MAX_GAP_PITCHES = 1.45   # a larger gap between lines starts a paragraph
 SET_APART_SIZES = 3.0    # letters this far apart in a line were placed, not set (a signature line)
 SHRINK = 0.3             # a word processor may narrow a justified line's spaces this much to fit a word
+SPACE_EM = 0.25          # a space's width, em (Times 0.25, Arial 0.278: SHRINK covers the difference)
 
 
 @dataclass(frozen=True)
@@ -101,13 +102,6 @@ def _words(runs) -> tuple:
     return (*words, width) if width else tuple(words)
 
 
-def _space(runs) -> float | None:
-    """The width of a space of a line set with its natural spaces."""
-    widths = [x1 - x0 for r in runs if r.get("chars") and len(r["chars"]) == len(r["text"])
-              for ch, (x0, x1) in zip(r["text"], r["chars"]) if ch == " "]
-    return statistics.median(widths) if widths else None
-
-
 def _line(index: int, seg: dict) -> Line | None:
     runs = [r for r in seg.get("runs", []) if r.get("text")]
     inked = [r for r in runs if r["text"].strip()]
@@ -123,12 +117,13 @@ def _line(index: int, seg: dict) -> Line | None:
 
 
 def _common(values: list[float]) -> tuple[float, int]:
-    """The value most others lie within EDGE_PT of, and how many do."""
+    """The edge most values lie within EDGE_PT of (their median: lines
+    stand a little off their edge), and how many do."""
     best, count = values[0], 0
     for v in values:
         near = [w for w in values if abs(w - v) <= EDGE_PT]
         if len(near) > count:
-            best, count = min(near), len(near)
+            best, count = statistics.median(near), len(near)
     return best, count
 
 
@@ -143,8 +138,7 @@ def body_flow(segments: list[dict]) -> Flow | None:
         letters[ln.size] += sum(len(r["text"]) for r in ln.runs)
     size = letters.most_common(1)[0][0]
     alone = [ln for ln in lines if abs(ln.size - size) <= SAME_SIZE_PT
-             and _widest_gap(ln.runs) < SET_APART_SIZES * size
-             and not any(o is not ln and abs(o.baseline - ln.baseline) < 0.5 * size for o in lines)]
+             and _widest_gap(ln.runs) < SET_APART_SIZES * size]
     if len(alone) < 2:
         return None
     right, full = _common([ln.right for ln in alone])
@@ -154,7 +148,8 @@ def body_flow(segments: list[dict]) -> Flow | None:
     shared = [v for v in lefts if sum(abs(w - v) <= EDGE_PT for w in lefts) >= 2]
     if not shared:
         return None
-    left = min(shared)      # the column's edge; an indented first line starts right of it
+    first = min(shared)      # the column's edge is the leftmost one lines share (an indent is right of it)
+    left = statistics.median([v for v in lefts if abs(v - first) <= EDGE_PT])
     body = sorted((ln for ln in alone if left - EDGE_PT <= ln.left <= left + 6 * size
                    and ln.right <= right + EDGE_PT), key=lambda ln: ln.baseline)
     flow = Flow(left, right)
@@ -168,8 +163,7 @@ def body_flow(segments: list[dict]) -> Flow | None:
             groups[-1].append(ln)
     gaps = [b.baseline - a.baseline for g in groups for a, b in pairwise(g)]
     typical = statistics.median(gaps) if gaps else 1.15 * size
-    natural = [w for g in groups for w in [_space(g[-1].runs)] if w] or [0.25 * size]
-    space = statistics.median(natural)
+    space = SPACE_EM * size
     for g in groups:
         inner = [b.baseline - a.baseline for a, b in pairwise(g)]
         full_lines = all(ln.right >= right - JUSTIFIED_PT for ln in g[:-1])

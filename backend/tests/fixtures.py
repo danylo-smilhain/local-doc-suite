@@ -1288,13 +1288,15 @@ LIBERATION_SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular
 LIBERATION_SERIF_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 LETTER_SIZE = 14.0
 LETTER_LEFT, LETTER_RIGHT, LETTER_INDENT = 85.0, 560.0, 35.0
-LETTER_PITCH = 16.1
+LETTER_PITCH = 18.0           # not single spacing: exact line spacing must be kept
+LETTER_PARAGRAPH_GAP = 6.0    # space after a paragraph
+LETTER_JITTER = 0.6           # another producer places lines this far off their edge
 LETTER_PARAGRAPHS = [
     "The regional office has considered your requests of the first and second of "
     "November about an electronic service for filing an application and receiving "
     "a certificate in electronic form with the information entered into the state "
     "register under your name, and informs you of the following.",
-    "Under article eleven of the law on the register and on the documents that "
+    "Under article eleven of the law on the register and on the documents which "
     "confirm citizenship, information from the register is obtained in the way "
     "the law sets, and the certificate is issued as an extract from the register.",
     "A certificate is issued on paper or in electronic form within three working "
@@ -1332,12 +1334,13 @@ def _justify(page, words, y, left, right, size, last):
     left alone (the last)."""
     import fitz
     font = fitz.Font(fontfile=LIBERATION_SERIF)
-    widths = [font.text_length(w, size) for w in words]
+    widths = [font.text_length(w.rstrip("\n"), size) for w in words]
     space = font.text_length(" ", size)
     gap = space if last or len(words) < 2 else (right - left - sum(widths)) / (len(words) - 1)
     x = left
     for word, width in zip(words, widths):
-        page.insert_text((x, y), word, fontname="lib", fontsize=size)
+        trailing = " " if word.endswith("\n") else ""      # Word prints the space before a hand break
+        page.insert_text((x, y), word.rstrip("\n") + trailing, fontname="lib", fontsize=size)
         x += width + gap
 
 
@@ -1369,9 +1372,10 @@ def _lines(text: str, size: float) -> list[list[str]]:
 
 
 def _clear_breaks(text: str, size: float) -> None:
-    """Each line break needs the spaces narrowed by under 15% or over 30%
+    """Each line break needs the spaces narrowed by under 15% or over 35%
     to take the next word: Word stops at 20%, LibreOffice (which also kerns)
-    a little later; a break in between could go either way."""
+    a little later, and the converter keeps a break that 30% would undo; a
+    break in between could go either way."""
     import fitz
     font = fitz.Font(fontfile=LIBERATION_SERIF)
     space = font.text_length(" ", size)
@@ -1381,7 +1385,7 @@ def _clear_breaks(text: str, size: float) -> None:
             continue      # broken by hand
         room = LETTER_RIGHT - LETTER_LEFT - (LETTER_INDENT if n == 0 else 0)
         shrink = (font.text_length(" ".join([*words, lines[n + 1][0]]), size) - room) / (space * len(words))
-        assert not 0.15 <= shrink <= 0.30, (text[:30], n, shrink)
+        assert not 0.15 <= shrink <= 0.35, (text[:30], n, shrink)
 
 
 def _paragraphs(page, paragraphs, y, shaded=False):
@@ -1389,12 +1393,14 @@ def _paragraphs(page, paragraphs, y, shaded=False):
         _clear_breaks(text, LETTER_SIZE)
         lines = _lines(text, LETTER_SIZE)
         for n, words in enumerate(lines):
-            left = LETTER_LEFT + (LETTER_INDENT if n == 0 else 0)
+            jitter = LETTER_JITTER * (1 if (n + len(text)) % 2 else -1)
+            left = LETTER_LEFT + (LETTER_INDENT if n == 0 else 0) + jitter
             if shaded:
-                _shaded(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT, LETTER_SIZE, n == len(lines) - 1)
-            _justify(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT, LETTER_SIZE,
-                     n == len(lines) - 1)
+                _shaded(page, [w.rstrip("\n") for w in words], y, left, LETTER_RIGHT + jitter, LETTER_SIZE,
+                        n == len(lines) - 1)
+            _justify(page, words, y, left, LETTER_RIGHT + jitter, LETTER_SIZE, n == len(lines) - 1)
             y += LETTER_PITCH
+        y += LETTER_PARAGRAPH_GAP
     return y
 
 

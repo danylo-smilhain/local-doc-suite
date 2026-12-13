@@ -59,8 +59,10 @@ def test_a_line_broken_by_hand_stays_broken(api, files):
     paragraph keeps the break (Shift+Enter): the word processor would pull
     the word up otherwise."""
     _, data = api.roundtrip(fx.letter_pdf(files), "docx-ocr")
-    broken = [p for p in body_paragraphs(data) if "the details of the person" in p.text]
+    paragraphs = body_paragraphs(data)
+    broken = [p for p in paragraphs if "the details of the person" in p.text]
     assert len(broken) == 1 and "of the document\nand is signed" in broken[0].text
+    assert not any("\n" in p.text for p in paragraphs if p not in broken)      # no break the PDF did not make
 
 
 def test_no_letters_are_spaced_apart(api, files):
