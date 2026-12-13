@@ -14,8 +14,14 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, Twips
 from PIL import Image
 
-from app.ocr import OCR_CONFIG, OCR_DPI, OCR_LANG, page_text_is_broken, span_font_is_type3
 from app.body_text import Flow, body_flow
+from app.ocr import (
+    OCR_CONFIG,
+    OCR_DPI,
+    OCR_LANG,
+    page_text_is_broken,
+    span_font_is_type3,
+)
 from app.pdf_flow import _cluster
 
 logger = logging.getLogger(__name__)
@@ -69,7 +75,6 @@ LAYOUT_MAX_EXPAND_EM = 0.15    # растяжение интервалом (в �
 # "pdf"      — имя шрифта из PDF (если шрифт не установлен, Word подставит
 #              свой, и строки могут стать шире/уже).
 LAYOUT_FONT_MODE = "fallback"
-FLOW_DESCENT = 0.216           # a serif's descent, em: where exact line spacing puts the baseline
 FLOW_MIN_BOTTOM = 1.0          # pt: a bottom margin is never 0
 FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
 

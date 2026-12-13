@@ -100,3 +100,21 @@ def test_a_full_line_a_word_processor_might_add_to_keeps_its_break():
                 full(14, LEFT, 150)]
     flow = body_flow(segments)
     assert flow.paragraphs[0].breaks == {0}
+
+
+def test_a_change_of_size_alone_starts_a_paragraph():
+    """A full-width line in a larger size, the text right under it."""
+    segments = [line(["Title"] * 15, LEFT, 100, RIGHT, size=18.0), full(14, LEFT, 116), line(["end."], LEFT, 132),
+                full(14, LEFT, 148), line(["end."], LEFT, 164)]
+    assert paragraphs(segments)[:2] == [[0], [1, 2]]
+
+
+def test_a_line_with_a_date_on_the_right_is_a_paragraph_of_its_own():
+    """Title, tab, date: it ends at the column's edge, yet nothing wraps
+    into or out of it."""
+    title = line(["Company", "and", "role"], LEFT, 116)
+    date = line(["01.01.2026"], RIGHT - 10 * LETTER, 116)
+    segments = [full(12, LEFT + 30, 84), line(["end."], LEFT, 100), title, date, full(14, LEFT, 132),
+                line(["end."], LEFT, 148)]
+    groups = paragraphs(segments)
+    assert [2] in groups and [4, 5] in groups

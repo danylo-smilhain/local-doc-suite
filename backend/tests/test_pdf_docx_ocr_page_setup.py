@@ -77,6 +77,8 @@ def test_bullets_are_a_list_with_a_hanging_indent(api, files):
         ind = level.find(f"{w}pPr").find(f"{w}ind")
         left, hanging = int(ind.get(f"{w}left")), int(ind.get(f"{w}hanging"))
         assert abs(left - 284) <= 20 and abs(hanging - 227) <= 20, (left, hanging)
+    lists = {got[item]._p.pPr.numPr.numId.val for item in fx.CV_BULLETS}
+    assert len(lists) == 1      # one list, as a word processor keeps it: a new item continues it
 
 
 @needs_libreoffice
