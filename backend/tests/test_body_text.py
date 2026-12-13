@@ -121,18 +121,20 @@ def test_a_line_with_a_date_on_the_right_is_a_paragraph_of_its_own():
 
 
 def test_small_print_in_two_columns_is_a_stamp_left_where_it_is():
-    """Under the body: a stamp's lines in small print, one row of it in two
-    columns; and, in the body's own size, a row in two columns that is not."""
+    """Under the body: a stamp's lines in small print, its last row in two
+    columns (the lines over it go with it, a body-size line over them does
+    not); and, in the body's own size, a row in two columns that is not."""
     small = 9.0
     segments = [full(12, LEFT + 30, 100), full(14, LEFT, 116), line(["end."], LEFT, 132),
                 line(["Head"], LEFT, 148), line(["Name"], LEFT + 150, 148),     # the body's size: its row alone
                 line(["after."], LEFT, 164),
-                line(["System"], LEFT + 60, 300, size=small), line(["Office"], LEFT + 300, 300, size=small),
-                line(["Certificate", "0000"], LEFT + 60, 314, size=small),
-                line(["Signer"], LEFT + 60, 325, size=small),
+                line(["Signed", "today."], LEFT, 292),        # the body's size, close over the stamp
+                line(["Certificate", "0000"], LEFT + 60, 300, size=small),
+                line(["Signer"], LEFT + 60, 311, size=small),
+                line(["System"], LEFT + 60, 322, size=small), line(["Office"], LEFT + 300, 322, size=small),
                 line(["Far", "below"], LEFT + 60, 400, size=small)]
     used = body_flow(segments).used
-    assert {5, 10} <= used and not used & {3, 4, 6, 7, 8, 9}
+    assert {5, 6, 11} <= used and not used & {3, 4, 7, 8, 9, 10}
 
 
 def test_a_picture_over_the_text_opens_the_page():
@@ -145,6 +147,7 @@ def test_a_picture_over_the_text_opens_the_page():
     pictures = [(centre - 30, 10, centre + 30, 50),      # centred over the text
                 (LEFT + 20, 55, LEFT + 60, 75),          # at an indent
                 (LEFT, 88, LEFT + 40, 104),              # beside the heading
+                (LEFT - 50, 0, LEFT - 10, 8),            # in the margin
                 (LEFT, 300, LEFT + 40, 340)]             # under the text
     flow = body_flow(segments, pictures)
     assert [(p.index, p.align, p.left) for p in flow.pictures] == [(0, "center", 0.0), (1, "left", 20.0)]
@@ -152,6 +155,7 @@ def test_a_picture_over_the_text_opens_the_page():
     assert body_flow(segments).top > 50
     beside = body_flow(segments, [*pictures, (RIGHT - 40, 20, RIGHT, 30)])      # by the coat of arms
     assert [p.index for p in beside.pictures] == [1]
+    assert [p.index for p in body_flow(segments, pictures[1::-1]).pictures] == [1, 0]     # top down
 
 
 def test_a_line_typed_with_spaces_in_front_is_centred_with_them():
@@ -178,3 +182,14 @@ def test_a_picture_just_over_a_line_s_capitals_opens_the_page():
     centre = (LEFT + RIGHT) / 2
     flow = body_flow(segments, [(centre - 30, 10, centre + 30, 100 - 16.0 + 0.4)])
     assert [p.index for p in flow.pictures] == [0]
+
+
+def test_a_line_typed_with_spaces_in_front_keeps_its_indent_not_its_spaces():
+    """Not centred, its leading spaces are where its left is (the paragraph's
+    indent), not text too."""
+    indented = line(["Typed", "in."], LEFT + 40, 120)
+    indented["runs"][0].update(lead="  ", start=LEFT + 40 - 2 * SPACE)
+    segments = [full(12, LEFT + 30, 100), indented, full(12, LEFT + 30, 140), full(14, LEFT, 156),
+                line(["end."], LEFT, 172)]
+    para = next(p for p in body_flow(segments).paragraphs if p.lines[0].index == 1)
+    assert para.align == "left" and para.runs[0]["text"].startswith("Typed")

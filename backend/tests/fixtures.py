@@ -1714,7 +1714,7 @@ def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     under = link.y1 - 1.6                       # the underline, 1.4 pt under the baseline
     page.draw_rect(fitz.Rect(LETTERHEAD_LEFT_PT, under + 1.0 - 13.8, LETTERHEAD_RIGHT_PT, under + 1.0),
                    color=None, fill=(1, 1, 1), overlay=False)     # its middle 5.9 pt over the underline
-    page.draw_line((link.x0, under), (link.x1, under), color=(0, 0, 1), width=0.59)
+    page.draw_line((link.x0, under), (link.x1, under), color=(0, 0, 1), width=0.5888)     # Word's
     qr = _picture(directory / "qr.png", (290, 290), 7, emblem=False)
     page.insert_image(fitz.Rect(*LETTERHEAD_QR_PT), filename=str(qr))
     for x, y, text in LETTERHEAD_STAMP_LEFT + LETTERHEAD_STAMP_RIGHT:

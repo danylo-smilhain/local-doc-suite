@@ -10,6 +10,8 @@ import fixtures as fx
 from conftest import needs_libreoffice
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from PIL import Image
+from test_body_text import LEFT, RIGHT, full, line
 from test_pdf_docx_ocr_layout import lines
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -45,12 +47,12 @@ def test_the_stamp_stays_whole_where_it_was_printed(api, files):
     paragraph of the letter, where it would land on another line."""
     _, doc = converted(api, files)
     texts = " ".join(p.text for p in body(doc))
-    for line in STAMP:
-        assert line not in texts, line
+    for stamped in STAMP:
+        assert stamped not in texts, stamped
     boxes = [" ".join(t.text or "" for t in box.iter(f"{W}t"))
              for box in doc.element.body.iter(f"{W}txbxContent")]
-    for line in STAMP:
-        assert any(line in re.sub(r"\s+", " ", b) for b in boxes), (line, boxes)
+    for stamped in STAMP:
+        assert any(stamped in re.sub(r"\s+", " ", b) for b in boxes), (stamped, boxes)
 
 
 @needs_libreoffice
@@ -117,6 +119,30 @@ def test_the_top_margin_starts_at_the_coat_of_arms(api, files):
     assert len(inline) == 1
     cx, cy = (int(inline[0].find(f"{WP}extent").get(k)) / 12700 for k in ("cx", "cy"))
     assert abs(cx - fx.LETTERHEAD_EMBLEM_PT[0]) < 1 and abs(cy - fx.LETTERHEAD_EMBLEM_PT[1]) < 1
+    extents = [(int(e.get("cx")) / 12700, int(e.get("cy")) / 12700) for e in doc.element.body.iter(f"{WP}extent")]
+    assert sum(abs(w - cx) < 1 and abs(h - cy) < 1 for w, h in extents) == 1      # not placed over it again
+
+
+def test_pictures_opening_a_page_keep_their_gaps_and_indents():
+    """Two head pictures, a centred one and one at an indent under it: each
+    a paragraph, the second its indent and the gap between them before it."""
+    # imported here, not at the top: app.config reads the storage folder when first imported
+    from app.body_text import body_flow
+    from app.pdf_layout import _DocxLayoutWriter
+    centre = (LEFT + RIGHT) / 2
+    pictures = [(centre - 30, 40, centre + 30, 90), (LEFT + 20, 102, LEFT + 60, 122)]
+    segments = [full(12, LEFT + 30, 150), full(14, LEFT, 166), line(["end."], LEFT, 182)]
+    flow = body_flow(segments, pictures)
+    png = io.BytesIO()
+    Image.new("RGB", (8, 8), "black").save(png, format="PNG")
+    writer = _DocxLayoutWriter(flowing=True)
+    writer.new_page(595.0, 842.0)
+    writer.add_flow(flow, 595.0, 842.0, [png.getvalue()] * 2)
+    paragraphs = writer.doc.paragraphs
+    second = paragraphs[1]._p.pPr
+    assert int(second.find(f"{W}ind").get(f"{W}left")) == 20 * 20
+    before = int(second.find(f"{W}spacing").get(f"{W}before"))
+    assert abs(before - (102 - 90) * 20) <= 10, before       # the gap, less the first's 1 pt mark under it
 
 
 @needs_libreoffice
@@ -142,3 +168,11 @@ def test_a_line_typed_with_spaces_in_front_stays_centred(api, files):
     _, doc = converted(api, files)
     line = next(p for p in body(doc) if "e-mail:" in p.text)
     assert line.alignment == WD_ALIGN_PARAGRAPH.CENTER
+
+
+def test_a_run_s_letter_spacing_is_the_document_s_not_a_kerning_pair():
+    from app.pdf_layout import _letter_spacing
+    condensed = [(x * 5.85, x * 5.85 + 6.0) for x in range(8)]        # 0.15 pt closer than the advance
+    assert _letter_spacing({"chars": condensed}) == -3
+    assert _letter_spacing({"chars": [(0.0, 7.0), (6.4, 13.4)]}) == 0     # "AV": a kerning pair, not spacing
+    assert _letter_spacing({"chars": [(x * 6.0, x * 6.0 + 6.0) for x in range(8)]}) == 0
