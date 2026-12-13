@@ -1530,3 +1530,181 @@ def cv_pdf(directory: Path, name: str = "cv.docx") -> Path:
     """cv_docx printed to PDF by LibreOffice, as the CV the user converts was."""
     from app.engines import engine_libreoffice
     return Path(engine_libreoffice(str(cv_docx(directory, name)), str(directory), "pdf"))
+
+
+LETTERHEAD_MARGINS_CM = {"top": 1.7, "bottom": 2.0, "left": 3.0, "right": 1.0}
+LETTERHEAD_EMBLEM_PT = (64.0, 72.0)          # the coat of arms over the header, centred
+LETTERHEAD_HEADER = ["MINISTRY OF EXAMPLES", "(Examples)"]
+LETTERHEAD_ADDRESS = "1 Example Street, Sample City 00000, phone (000) 000-00-00, fax 000-00-00"
+LETTERHEAD_EMAIL = "  e-mail: office@example.org,  code  00000000"   # typed with spaces in front
+LETTERHEAD_NUMBER_LINE = "from _______ 20___ No  _____________     To  No _________ from ______ 20___"
+LETTERHEAD_ADDRESSEE = ["Alex Example", "alex@example.com"]
+LETTERHEAD_SUBJECT = "On the request"
+LETTERHEAD_SALUTATION = "Dear Mr Example!"
+LETTERHEAD_BODY = [
+    ("The ministry has read your request of 01.11.2026 about an internship in the department of examples "
+     "and answers as follows."),
+    ("Internships are governed by the rules of the civil service and by the order of the ministry on "
+     "internships for young people who do not hold a civil service post, registered with the ministry "
+     "of justice on the first of October under number 0000/00000."),
+    ("A call for interns is published on the official web site of the ministry in the section on "
+     "internships. As of today no decision to hold an internship has been taken this year."),
+    ("We thank you for filling in the form and for taking the test on motivation. The personnel service "
+     "keeps a pool of candidates, among them for internships, and your form has been passed on to the "
+     "department of examples, which will consider it when a call is announced."),
+]
+LETTERHEAD_THANKS = "Thank you for your interest in working at the ministry."
+LETTERHEAD_SIGNATURE = ("Director of the Department of Personnel", "and Organisational Development",
+                        "Sam SAMPLE")
+LETTERHEAD_EXECUTOR = "Pat Person, 000 00 00"
+# The e-document stamp a document system prints over the page: a QR code, a
+# column of lines beside it, and a second column with a barcode.
+LETTERHEAD_QR_PT = (70.0, 776.0, 132.0, 838.0)
+LETTERHEAD_STAMP_LEFT = [(143.0, 784.6, "E-DOCUMENT SYSTEM OF THE MINISTRY"),
+                         (143.0, 801.7, "Certificate 00000000AAAA1111BBBB2222CCCC3333DDDD"),
+                         (143.0, 812.6, "Signer Sample Sam"),
+                         (143.0, 823.6, "Valid from 01.01.2025 10:00:00 to 01.01.2027 10:00:00")]
+LETTERHEAD_STAMP_RIGHT = [(396.8, 784.6, "Ministry of Examples"),
+                          (383.3, 826.9, "00000-00/E-0000/0000 of 01.12.2026")]
+LETTERHEAD_BARCODE = (410.1, 807.1, "AB>$5C}>h>tR]Q")
+LETTERHEAD_BARCODE_FONT = "TestCODE128"
+CARLITO = "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf"
+
+
+def barcode_font(directory: Path) -> Path:
+    """A barcode font as document systems embed one (its name says CODE128):
+    every character a few black bars, 2.6 em tall, nothing like a letter."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    path = directory / f"{LETTERHEAD_BARCODE_FONT}.ttf"
+    if path.exists():
+        return path
+    chars = [chr(c) for c in range(33, 127)]
+    names = [".notdef", "space"] + [f"g{ord(c)}" for c in chars]
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder(names)
+    fb.setupCharacterMap({32: "space", **{ord(c): f"g{ord(c)}" for c in chars}})
+    glyphs, metrics = {}, {}
+    for name in names:
+        pen = TTGlyphPen(None)
+        if name.startswith("g"):
+            code, x = int(name[1:]), 0
+            for bit in range(4):        # bars 80 or 160 units wide, by the character's bits
+                width = 160 if code >> bit & 1 else 80
+                pen.moveTo((x, -200)); pen.lineTo((x, 2400)); pen.lineTo((x + width, 2400))
+                pen.lineTo((x + width, -200)); pen.closePath()
+                x += width + 80
+        glyphs[name] = pen.glyph()
+        metrics[name] = (1100 if name.startswith("g") else 500, 0)
+    fb.setupGlyf(glyphs)
+    fb.setupHorizontalMetrics(metrics)
+    fb.setupHorizontalHeader(ascent=2400, descent=-200)
+    fb.setupNameTable({"familyName": LETTERHEAD_BARCODE_FONT, "styleName": "Regular",
+                       "psName": LETTERHEAD_BARCODE_FONT})
+    fb.setupOS2(sTypoAscender=2400, sTypoDescender=-200, usWinAscent=2400, usWinDescent=200)
+    fb.setupPost()
+    fb.save(str(path))
+    return path
+
+
+def _picture(path: Path, size: tuple[int, int], seed: int, emblem: bool) -> Path:
+    """A synthetic coat of arms (a shield) or QR code (random modules)."""
+    import random
+
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(img)
+    w, h = size
+    if emblem:
+        shield = [(4, 4), (w - 4, 4), (w - 4, h * 0.6), (w / 2, h - 4), (4, h * 0.6)]
+        draw.polygon(shield, outline="black", width=6)
+        draw.line([(w / 2, 16), (w / 2, h - 24)], fill="black", width=8)
+        draw.line([(w * 0.25, h * 0.3), (w * 0.75, h * 0.3)], fill="black", width=6)
+    else:
+        rnd, cell = random.Random(seed), w // 29
+        for i in range(29):
+            for j in range(29):
+                if rnd.random() < 0.5:
+                    draw.rectangle([i * cell, j * cell, (i + 1) * cell - 1, (j + 1) * cell - 1], fill="black")
+    img.save(path)
+    return path
+
+
+def letterhead_docx(directory: Path, name: str = "letterhead.docx") -> Path:
+    """An outgoing letter on a ministry's letterhead, as a word processor
+    sets it: the coat of arms and centred header lines, a number line with
+    typed runs of spaces, the addressee on the right, a justified body, the
+    signature on a right tab and the executor in small print."""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+    from docx.shared import Cm, Pt
+    path = directory / name
+    doc = Document()
+    section = doc.sections[0]
+    section.page_width, section.page_height = Cm(21.0), Cm(29.7)
+    for side, cm in LETTERHEAD_MARGINS_CM.items():
+        setattr(section, f"{side}_margin", Cm(cm))
+    normal = doc.styles["Normal"]
+    normal.font.name, normal.font.size = "Liberation Serif", Pt(12)
+    normal.paragraph_format.space_after, normal.paragraph_format.space_before = Pt(0), Pt(0)
+    text_width = section.page_width - section.left_margin - section.right_margin
+
+    def para(text, align=WD_ALIGN_PARAGRAPH.LEFT, size=12, bold=False, before=0, first=0, left=0):
+        p = doc.add_paragraph()
+        p.alignment = align
+        p.paragraph_format.space_before = Pt(before)
+        p.paragraph_format.first_line_indent, p.paragraph_format.left_indent = Pt(first), Pt(left)
+        lines = text.split("\n")
+        for n, line in enumerate(lines):
+            run = p.add_run(line)
+            run.font.size, run.bold = Pt(size), bold
+            if n < len(lines) - 1:
+                run.add_break()
+        return p
+
+    centre = WD_ALIGN_PARAGRAPH.CENTER
+    emblem = _picture(directory / "emblem.png", (128, 144), 1, emblem=True)
+    p = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
+    p.alignment = centre
+    p.add_run().add_picture(str(emblem), width=Pt(LETTERHEAD_EMBLEM_PT[0]), height=Pt(LETTERHEAD_EMBLEM_PT[1]))
+    para(LETTERHEAD_HEADER[0], centre, 16, bold=True)
+    para(LETTERHEAD_HEADER[1], centre, 16)
+    para(LETTERHEAD_ADDRESS, centre)
+    para(LETTERHEAD_EMAIL, centre)
+    para(LETTERHEAD_NUMBER_LINE, size=14, before=10)
+    para(LETTERHEAD_ADDRESSEE[0], bold=True, before=10, left=270)
+    para(LETTERHEAD_ADDRESSEE[1], left=270)
+    para(LETTERHEAD_SUBJECT, before=12)
+    para(LETTERHEAD_SALUTATION, centre, bold=True)
+    for n, text in enumerate(LETTERHEAD_BODY):
+        para(text, WD_ALIGN_PARAGRAPH.JUSTIFY, before=12 if n == 0 else 0, first=28.35)
+    para(LETTERHEAD_THANKS, first=28.35)
+    para("Yours faithfully", before=22, first=28.35)
+    para(LETTERHEAD_SIGNATURE[0], bold=True, before=14)
+    p = para(f"{LETTERHEAD_SIGNATURE[1]}\t{LETTERHEAD_SIGNATURE[2]}", bold=True)
+    p.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
+    para(LETTERHEAD_EXECUTOR, size=9, before=20)
+    doc.save(str(path))
+    return path
+
+
+def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
+    """letterhead_docx printed to PDF by LibreOffice, then stamped by a
+    document system: a QR code, two columns of small print, a barcode."""
+    import fitz
+
+    from app.engines import engine_libreoffice
+    printed = Path(engine_libreoffice(str(letterhead_docx(directory, name)), str(directory), "pdf"))
+    doc = fitz.open(printed)
+    page = doc[0]
+    page.insert_font(fontname="stamp", fontfile=CARLITO)
+    page.insert_font(fontname="bars", fontfile=str(barcode_font(directory)))
+    qr = _picture(directory / "qr.png", (290, 290), 7, emblem=False)
+    page.insert_image(fitz.Rect(*LETTERHEAD_QR_PT), filename=str(qr))
+    for x, y, text in LETTERHEAD_STAMP_LEFT + LETTERHEAD_STAMP_RIGHT:
+        page.insert_text((x, y), text, fontname="stamp", fontsize=9)
+    x, y, text = LETTERHEAD_BARCODE
+    page.insert_text((x, y), text, fontname="bars", fontsize=9)
+    out = directory / "letterhead-stamped.pdf"
+    doc.save(out)
+    return out

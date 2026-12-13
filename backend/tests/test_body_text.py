@@ -118,3 +118,18 @@ def test_a_line_with_a_date_on_the_right_is_a_paragraph_of_its_own():
                 line(["end."], LEFT, 148)]
     groups = paragraphs(segments)
     assert [2] in groups and [4, 5] in groups
+
+
+def test_small_print_in_two_columns_is_a_stamp_left_where_it_is():
+    """Under the body: a stamp's lines in small print, one row of it in two
+    columns; and, in the body's own size, a row in two columns that is not."""
+    small = 9.0
+    segments = [full(12, LEFT + 30, 100), full(14, LEFT, 116), line(["end."], LEFT, 132),
+                line(["Head"], LEFT, 148), line(["Name"], LEFT + 150, 148),     # the body's size: its row alone
+                line(["after."], LEFT, 164),
+                line(["System"], LEFT + 60, 300, size=small), line(["Office"], LEFT + 300, 300, size=small),
+                line(["Certificate", "0000"], LEFT + 60, 314, size=small),
+                line(["Signer"], LEFT + 60, 325, size=small),
+                line(["Far", "below"], LEFT + 60, 400, size=small)]
+    used = body_flow(segments).used
+    assert {5, 10} <= used and not used & {3, 4, 6, 7, 8, 9}

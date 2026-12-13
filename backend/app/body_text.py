@@ -20,6 +20,9 @@ Glossary
 - paragraph: flow lines that wrap one into the next, in one size, at an even
   pitch, their wrapped lines starting at one left edge.
 - pitch: the distance between the baselines of a paragraph's lines.
+- stamp: small print (not the body size) set in two columns somewhere, and
+  the small print lines next to it (a document system's stamp, a footer):
+  all of it stays where it was printed, none of it is flow.
 - break by hand: a full line the next word would have fitted on, or whose
   trailing spaces run on past the column's edge (Word fills a line broken
   by Shift+Enter out with spaces): the paragraph keeps a line break there.
@@ -191,16 +194,16 @@ def _column(lines: list[Line], size: float) -> tuple[float, float] | None:
     return statistics.fmean([v for v in lefts if abs(v - first) <= EDGE_PT]), right
 
 
-def _flow_lines(lines: list[Line], left: float, right: float) -> list[Line]:
+def _flow_lines(lines: list[Line], left: float, right: float, size: float) -> list[Line]:
     """The lines inside the column, one to a baseline; a line and a tail
-    ending at the column's edge make one line."""
+    ending at the column's edge make one line; no line of a stamp."""
     inside = [ln for ln in lines if ln.left >= left - EDGE_PT and ln.right <= right + EDGE_PT
               and _widest_gap(ln.runs) < SET_APART_SIZES * ln.size]
     rows: dict[int, list[Line]] = {}
     for ln in sorted(lines, key=lambda ln: ln.baseline):
         row = next((k for k in rows if abs(rows[k][0].baseline - ln.baseline) < 0.5 * ln.size), None)
         rows.setdefault(row if row is not None else len(rows), []).append(ln)
-    found = []
+    found, split = [], []
     for row in rows.values():
         row = sorted(row, key=lambda ln: ln.left)
         if len(row) == 1 and row[0] in inside:
@@ -210,7 +213,30 @@ def _flow_lines(lines: list[Line], left: float, right: float) -> list[Line]:
             head, tail = row
             found.append(Line(head.index, head.runs, head.left, tail.right, head.baseline, head.size,
                               head.words, tuple(tail.runs), tail.index))
-    return sorted(found, key=lambda ln: ln.baseline)
+        elif len(row) > 1:
+            split.append(row[0])
+    stamped = {ln.index for ln in _stamps(lines, split, size)}
+    return sorted((ln for ln in found if ln.index not in stamped), key=lambda ln: ln.baseline)
+
+
+def _stamps(lines: list[Line], split: list[Line], size: float) -> list[Line]:
+    """The lines of every stamp: the small print around a row set in two
+    columns, line after line in its size, each under 2 sizes below the last."""
+    by_baseline = sorted(lines, key=lambda ln: ln.baseline)
+    out = []
+    for seed in split:
+        if abs(seed.size - size) <= SAME_SIZE_PT:
+            continue
+        at = by_baseline.index(seed)
+        for step in (-1, 1):
+            last, k = seed, at
+            while 0 <= k < len(by_baseline):
+                ln = by_baseline[k]
+                if abs(ln.size - seed.size) > SAME_SIZE_PT or abs(ln.baseline - last.baseline) >= 2 * seed.size:
+                    break
+                out.append(ln)
+                last, k = ln, k + step
+    return out
 
 
 def _bullet_text_x(line: Line) -> float | None:
@@ -255,7 +281,7 @@ def body_flow(segments: list[dict]) -> Flow | None:
     if column is None:
         return None
     left, right = column
-    flow_lines = _flow_lines(lines, left, right)
+    flow_lines = _flow_lines(lines, left, right, size)
     if not flow_lines:
         return None
     gaps = [b.baseline - a.baseline for a, b in pairwise(flow_lines)
