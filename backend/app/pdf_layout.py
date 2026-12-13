@@ -706,7 +706,12 @@ def _ocr_is_meaningful(segments) -> bool:
 
 
 def _image_bytes(img):
-    """JPEG или PNG — что меньше (белые текстовые страницы в PNG крошечные)."""
+    """JPEG или PNG — что меньше (белые текстовые страницы в PNG крошечные).
+    A picture with transparency is always PNG (JPEG has none)."""
+    if img.mode == "RGBA":
+        pbuf = io.BytesIO()
+        img.save(pbuf, format="PNG", optimize=True)
+        return pbuf.getvalue()
     jbuf = io.BytesIO()
     img.save(jbuf, format="JPEG", quality=LAYOUT_BG_JPEG_QUALITY, optimize=True)
     small = img.convert("P", palette=getattr(getattr(Image, "Palette", Image), "ADAPTIVE", 1), colors=256) \
@@ -2174,7 +2179,22 @@ def _gfx_skip(pno, why):
     raise RuntimeError(why)
 
 
-def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi):
+def _soft_mask(src, xref, width, height):
+    """The image's /SMask as a one-channel pixmap of its size, or None.
+    fitz.Pixmap(doc, xref) leaves it off, and get_image_info's has-mask
+    does not tell of it: a black JPEG shown through its mask came out black."""
+    kind, value = src.xref_get_key(xref, "SMask")
+    if kind != "xref":
+        return None
+    mask = fitz.Pixmap(src, int(value.split()[0]))
+    if mask.n != 1:
+        mask = fitz.Pixmap(fitz.csGRAY, mask)
+    if (mask.width, mask.height) != (width, height):
+        mask = fitz.Pixmap(mask, width, height, None)
+    return mask
+
+
+def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi, masks=False):
     """Графика текстовой страницы -> отдельные объекты Word.
 
     Простые рисунки PDF из prims (плашки и прямые линии, которые не ушли в
@@ -2243,7 +2263,12 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
                 continue
             if pix.colorspace is None or pix.colorspace.n != 3:
                 pix = fitz.Pixmap(fitz.csRGB, pix)
-            img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            soft = _soft_mask(src, info["xref"], pix.width, pix.height) if masks else None
+            if soft is not None:
+                pix = fitz.Pixmap(pix, soft)
+                img = Image.frombytes("RGBA", (pix.width, pix.height), pix.samples)
+            else:
+                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         except Exception:
             logger.debug("Suppressed error in _split_page_graphics()", exc_info=True)
             continue
@@ -2471,7 +2496,7 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             else:
                 try:
                     gfx = _split_page_graphics(src, page, pno, prims, img_infos, clear,
-                                               rects, keep_rot, dpi)
+                                               rects, keep_rot, dpi, masks=flowing)
                 except Exception as e:
                     logger.warning(f"Графика стр. {pno + 1} не разделена: {e}")
                     stats.setdefault("graphics_notes", []).append(f"стор. {pno + 1}: {e}")

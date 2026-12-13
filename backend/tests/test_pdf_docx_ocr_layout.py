@@ -8,6 +8,7 @@ import zipfile
 
 import fitz
 import fixtures as fx
+import numpy as np
 from conftest import needs_libreoffice
 from docx import Document
 
@@ -97,6 +98,25 @@ def test_the_header_stays_where_it_was(api, files):
     got = {t: (l, y) for t, l, _, y in lines(rendered[0])}
     for text in fx.LETTER_HEADER:
         assert abs(got[text][0] - want[text][0]) < 1.5 and abs(got[text][1] - want[text][1]) < 2.0
+
+
+def dark_share(page, rect) -> float:
+    pix = page.get_pixmap(dpi=72, clip=fitz.Rect(*rect), colorspace=fitz.csGRAY)
+    return float((np.frombuffer(pix.samples, np.uint8) < 128).mean())
+
+
+@needs_libreoffice
+def test_a_picture_shown_through_its_mask_is_not_black(api, files):
+    """A stamp as such letters carry it: a black JPEG whose soft mask lets
+    only the QR square and the text through."""
+    source = fitz.open(fx.letter_pdf(files))
+    _, data = api.roundtrip(fx.letter_pdf(files), "docx-ocr")
+    (files / "letter.docx").write_bytes(data)
+    _, pdf = api.roundtrip(files / "letter.docx", "pdf")
+    rendered = fitz.open(stream=pdf, filetype="pdf")
+    want = dark_share(source[0], fx.LETTER_STAMP_PT)
+    assert want < 0.4
+    assert abs(dark_share(rendered[0], fx.LETTER_STAMP_PT) - want) < 0.1
 
 
 def test_plain_pdf_to_word_keeps_its_text_boxes(api, files):
