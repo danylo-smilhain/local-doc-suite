@@ -133,3 +133,22 @@ def test_small_print_in_two_columns_is_a_stamp_left_where_it_is():
                 line(["Far", "below"], LEFT + 60, 400, size=small)]
     used = body_flow(segments).used
     assert {5, 10} <= used and not used & {3, 4, 6, 7, 8, 9}
+
+
+def test_a_picture_over_the_text_opens_the_page():
+    """A coat of arms centred over the text and a logo at an indent open
+    the page; a picture beside a line of text, or beside another picture,
+    stays where it is."""
+    segments = [line(["Heading"], LEFT + 100, 100), full(12, LEFT + 30, 140), full(14, LEFT, 156),
+                line(["end."], LEFT, 172)]
+    centre = (LEFT + RIGHT) / 2
+    pictures = [(centre - 30, 10, centre + 30, 50),      # centred over the text
+                (LEFT + 20, 55, LEFT + 60, 75),          # at an indent
+                (LEFT, 88, LEFT + 40, 104),              # beside the heading
+                (LEFT, 300, LEFT + 40, 340)]             # under the text
+    flow = body_flow(segments, pictures)
+    assert [(p.index, p.align, p.left) for p in flow.pictures] == [(0, "center", 0.0), (1, "left", 20.0)]
+    assert flow.top == 10
+    assert body_flow(segments).top > 50
+    beside = body_flow(segments, [*pictures, (RIGHT - 40, 20, RIGHT, 30)])      # by the coat of arms
+    assert [p.index for p in beside.pictures] == [1]

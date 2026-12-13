@@ -23,6 +23,9 @@ Glossary
 - stamp: small print (not the body size) set in two columns somewhere, and
   the small print lines next to it (a document system's stamp, a footer):
   all of it stays where it was printed, none of it is flow.
+- head picture: a picture above the page's first flow line, inside the
+  column, with no text beside it and no other picture beside it (a coat
+  of arms, a logo): the document's first paragraphs, centred or indented.
 - break by hand: a full line the next word would have fitted on, or whose
   trailing spaces run on past the column's edge (Word fills a line broken
   by Shift+Enter out with spaces): the paragraph keeps a line break there.
@@ -63,6 +66,17 @@ class Line:
     reach: float = 0.0   # where the line's trailing spaces end
 
 
+@dataclass(frozen=True)
+class Picture:
+    index: int           # its place in the pictures given
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    align: str           # "center" or "left"
+    left: float          # where it starts, from the column's left edge, pt
+
+
 @dataclass
 class Paragraph:
     lines: list[Line]
@@ -99,9 +113,10 @@ class Paragraph:
 class Flow:
     left: float
     right: float
-    top: float           # the top of the first flow line
-    bottom: float        # the bottom of the lowest text on the page
+    top: float           # the top of the first head picture, else of the first flow line
+    bottom: float        # the bottom of the last flow line
     paragraphs: list[Paragraph] = field(default_factory=list)
+    pictures: list[Picture] = field(default_factory=list)      # the head pictures, top down
 
     @property
     def used(self) -> set[int]:
@@ -267,9 +282,10 @@ def _fits(a: Line, b: Line, right: float, shrink: float) -> bool:
     return wanted <= right - start
 
 
-def body_flow(segments: list[dict]) -> Flow | None:
-    """The page's column and its paragraphs; None when the page has no text
-    set in a column (a title page, a form, a slide)."""
+def body_flow(segments: list[dict], pictures: list = ()) -> Flow | None:
+    """The page's column, its head pictures and its paragraphs; None when
+    the page has no text set in a column (a title page, a form, a slide).
+    pictures: the page's pictures, (x0, y0, x1, y1) in pt."""
     lines = [ln for ln in (_line(i, s) for i, s in enumerate(segments)) if ln]
     if not lines:
         return None
@@ -287,12 +303,32 @@ def body_flow(segments: list[dict]) -> Flow | None:
     gaps = [b.baseline - a.baseline for a, b in pairwise(flow_lines)
             if abs(a.size - b.size) <= SAME_SIZE_PT and b.baseline - a.baseline < 1.6 * a.size]
     leading = statistics.median(gaps) / size if gaps else LEADING      # the page's pitch, em
-    flow = Flow(left, right, 0.0, max(ln.baseline + DESCENT_EM * ln.size for ln in lines))
+    flow = Flow(left, right, 0.0, max(ln.baseline + DESCENT_EM * ln.size for ln in flow_lines))
     for group in _paragraphs(flow_lines, left, right, leading):
         flow.paragraphs.append(_paragraph(group, left, right))
     first = flow.paragraphs[0]
     flow.top = first.lines[0].baseline - first.pitch + DESCENT_EM * first.lines[0].size
+    flow.pictures = _head_pictures(pictures, lines, flow.top, left, right)
+    if flow.pictures:
+        flow.top = flow.pictures[0].y0
     return flow
+
+
+def _head_pictures(pictures, lines: list[Line], top: float, left: float, right: float) -> list[Picture]:
+    """The pictures above the first flow line's top, top down: inside the
+    column, with no text and no other picture beside them."""
+    def beside(y0, y1, a0, a1):
+        return a0 < y1 and y0 < a1
+
+    out = []
+    for n, (x0, y0, x1, y1) in enumerate(pictures):
+        if (y1 > top or x0 < left - EDGE_PT or x1 > right + EDGE_PT
+                or any(beside(y0, y1, ln.baseline - ln.size, ln.baseline + DESCENT_EM * ln.size) for ln in lines)
+                or any(beside(y0, y1, b[1], b[3]) for k, b in enumerate(pictures) if k != n)):
+            continue
+        centred = abs((x0 + x1) / 2 - (left + right) / 2) <= EDGE_PT
+        out.append(Picture(n, x0, y0, x1, y1, "center" if centred else "left", 0.0 if centred else x0 - left))
+    return sorted(out, key=lambda p: p.y0)
 
 
 def _paragraphs(lines: list[Line], left: float, right: float, leading: float) -> list[list[Line]]:

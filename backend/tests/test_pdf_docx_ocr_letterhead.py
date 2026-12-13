@@ -9,6 +9,7 @@ import fitz
 import fixtures as fx
 from conftest import needs_libreoffice
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
@@ -84,3 +85,20 @@ def test_the_barcode_stays_a_picture(api, files):
     assert want
     assert len(want & got) >= 0.98 * len(want) and len(got - want) <= 0.02 * len(want), (
         len(want), len(got), len(want & got))
+
+
+@needs_libreoffice
+def test_the_top_margin_starts_at_the_coat_of_arms(api, files):
+    """The coat of arms opens the letter: it is the first paragraph's
+    picture, centred, and the top margin is its top."""
+    _, doc = converted(api, files)
+    got = margins(doc)
+    for side in ("top", "left", "right"):
+        assert abs(got[side] - fx.LETTERHEAD_MARGINS_CM[side] * TWIPS) <= 20, (side, got)
+    assert abs(got["bottom"] - got["top"]) <= 20, got       # far from the page's foot: as at the top
+    first = doc.paragraphs[0]
+    assert first.alignment == WD_ALIGN_PARAGRAPH.CENTER
+    inline = list(first._p.iter(f"{WP}inline"))
+    assert len(inline) == 1
+    cx, cy = (int(inline[0].find(f"{WP}extent").get(k)) / 12700 for k in ("cx", "cy"))
+    assert abs(cx - fx.LETTERHEAD_EMBLEM_PT[0]) < 1 and abs(cy - fx.LETTERHEAD_EMBLEM_PT[1]) < 1

@@ -15,7 +15,7 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, Twips
 from PIL import Image
 
-from app.body_text import Flow, body_flow
+from app.body_text import DESCENT_EM, Flow, body_flow
 from app.ocr import (
     OCR_CONFIG,
     OCR_DPI,
@@ -78,6 +78,7 @@ LAYOUT_MAX_EXPAND_EM = 0.15    # растяжение интервалом (в �
 #              свой, и строки могут стать шире/уже).
 LAYOUT_FONT_MODE = "fallback"
 FLOW_MIN_BOTTOM = 1.0          # pt: a bottom margin is never 0
+FLOW_PICTURE_DESCENT = 0.2     # pt: below a picture in the line, its 1 pt paragraph mark's descent
 FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
 
 _EMU_PER_PT = 12700
@@ -2121,7 +2122,7 @@ class _DocxLayoutWriter:
         )
         self._append(xml)
 
-    def add_flow(self, flow: Flow, page_w: float, page_h: float):
+    def add_flow(self, flow: Flow, page_w: float, page_h: float, images: list = ()):
         """The page's text as the document's own paragraphs (see body_text):
         the section's margins are the column, so the word processor breaks
         the lines itself, and as the PDF did when it has the same font. The
@@ -2129,20 +2130,27 @@ class _DocxLayoutWriter:
 
         Exact line spacing puts a line's baseline its pitch less the font's
         descent below the line's top: the top margin is the first line's
-        top, and the space before each paragraph follows from the
-        baselines. A PDF keeps no bottom margin: the gap below the page's
-        lowest text, or the top margin if that is less (pages set top and
-        bottom alike)."""
+        top (or the first head picture's: images, the head pictures' own),
+        and the space before each paragraph is the gap from the bottom of
+        the one before. A PDF keeps no bottom margin: the gap below the
+        last flow line, or the top margin if that is less (pages set top
+        and bottom alike)."""
         section = self.doc.sections[-1]
         top = max(0.0, flow.top)
         section.left_margin = Twips(int(flow.left * 20))
         section.right_margin = Twips(int((page_w - flow.right) * 20))
         section.top_margin = Twips(round(top * 20))
         section.bottom_margin = Twips(round(max(FLOW_MIN_BOTTOM, min(page_h - flow.bottom, top)) * 20))
-        prev = None
-        for n, para in enumerate(flow.paragraphs):
+        below = top        # the bottom of what is written so far
+        for n, (pic, img) in enumerate(zip(flow.pictures, images)):
             p = self.para._p if n == 0 else self.doc.add_paragraph()._p
-            before = 0.0 if prev is None else max(0.0, para.lines[0].baseline - prev.lines[-1].baseline - para.pitch)
+            self._inline_picture(p, pic, img, max(0.0, pic.y0 - below))
+            below = pic.y1 + FLOW_PICTURE_DESCENT
+        for n, para in enumerate(flow.paragraphs):
+            p = self.para._p if n == 0 and not flow.pictures else self.doc.add_paragraph()._p
+            head_line, last = para.lines[0], para.lines[-1]
+            before = max(0.0, head_line.baseline - para.pitch + DESCENT_EM * head_line.size - below)
+            below = last.baseline + DESCENT_EM * last.size
             first = (f'w:firstLine="{_tw(para.first)}"' if para.first >= 0
                      else f'w:hanging="{_tw(-para.first)}"')
             numbered = (f'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="{self._bullet(para)}"/></w:numPr>'
@@ -2162,7 +2170,33 @@ class _DocxLayoutWriter:
                 inner = ("<w:br/>" if r.get("br") else "<w:tab/>" if r.get("tab")
                          else f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t>')
                 p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{_run_xml(r, sz)}</w:rPr>{inner}</w:r>'))
-            prev = para
+
+    def _inline_picture(self, p, pic, img: bytes, before: float):
+        """A head picture (body_text.Picture) as a paragraph of its own: the
+        picture in the line, the paragraph's mark 1 pt (its line is the
+        picture's height and FLOW_PICTURE_DESCENT)."""
+        rid, _ = self.doc.part.get_or_add_image(io.BytesIO(img))
+        cx, cy = int((pic.x1 - pic.x0) * _EMU_PER_PT), int((pic.y1 - pic.y0) * _EMU_PER_PT)
+        pid = self._next_id()
+        tiny = '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr>'
+        ppr = (f'<w:pPr {_NS_DECL}><w:spacing w:before="{_tw(before)}" w:after="0" w:line="240" w:lineRule="auto"/>'
+               f'<w:ind w:left="{_tw(pic.left)}" w:right="0" w:firstLine="0"/><w:jc w:val="{pic.align}"/>'
+               f'{tiny}</w:pPr>')
+        old = p.find(qn("w:pPr"))
+        if old is not None:
+            p.remove(old)
+        p.insert(0, fitz_safe_fromstring(ppr))
+        p.append(fitz_safe_fromstring(
+            f'<w:r {_NS_DECL}>{tiny}<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            f'<wp:docPr id="{pid}" name="Picture {pid}"/>'
+            f'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            f'<pic:pic><pic:nvPicPr><pic:cNvPr id="{pid}" name="Picture {pid}"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+            f'</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'))
 
     def _bullet(self, para) -> int:
         """The list (numId) of a bulleted paragraph: one for each mark and
@@ -2634,9 +2668,15 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             # из растра убрано. Пустой растр не вставляется вовсе, остальное
             # (фото, рисунки) — только в границах содержимого, а не листом на
             # всю страницу, который в Word легко случайно схватить и сдвинуть.
+            pics = [g for g in gfx or [] if g["kind"] == "pic"]
+            flow = (body_flow(segments, [(g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"]) for g in pics])
+                    if flowing and text_page else None)
+            head = {id(pics[p.index]) for p in flow.pictures} if flow else set()
             if gfx is not None:
                 for g in gfx:
-                    if g["kind"] == "pic":
+                    if id(g) in head:
+                        stats["images"] += 1        # the flow's own: see add_flow
+                    elif g["kind"] == "pic":
                         writer.add_background(g["img"], g["w"], g["h"], g["x"], g["y"],
                                               g["name"], g["z"], g["oval"], g["behind"])
                         stats["images"] += 1
@@ -2662,9 +2702,8 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
                     for cell in t["cells"]:
                         for run in cell["runs"]:
                             segments.append({"runs": [run]})
-            flow = body_flow(segments) if flowing and text_page else None
             if flow:
-                writer.add_flow(flow, w_pt, h_pt)
+                writer.add_flow(flow, w_pt, h_pt, [pics[p.index]["img"] for p in flow.pictures])
                 segments = [sg for i, sg in enumerate(segments) if i not in flow.used]
             for seg in segments:
                 writer.add_text_segment(seg)
