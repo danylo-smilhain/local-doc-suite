@@ -51,6 +51,36 @@ def test_the_stamp_stays_whole_where_it_was_printed(api, files):
         assert any(line in re.sub(r"\s+", " ", b) for b in boxes), (line, boxes)
 
 
-def _dark(page, clip: fitz.Rect) -> set[tuple[int, int]]:
-    pix = page.get_pixmap(dpi=144, clip=clip, colorspace=fitz.csGRAY)
-    return {(i % pix.width, i // pix.width) for i, v in enumerate(pix.samples) if v < 128}
+def _pictures(doc):
+    """(rect in pt, image) of every picture placed on the page."""
+    from PIL import Image
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    for anchor in doc.element.body.iter(f"{WP}anchor"):
+        x, y = (int(anchor.find(f"{WP}position{k}").find(f"{WP}posOffset").text) / 12700 for k in "HV")
+        cx, cy = (int(anchor.find(f"{WP}extent").get(k)) / 12700 for k in ("cx", "cy"))
+        blip = next(anchor.iter(f"{a}blip"), None)
+        if blip is not None:
+            blob = doc.part.related_parts[blip.get(f"{r}embed")].blob
+            yield fitz.Rect(x, y, x + cx, y + cy), Image.open(io.BytesIO(blob)).convert("RGBA")
+
+
+@needs_libreoffice
+def test_the_barcode_stays_a_picture(api, files):
+    """A barcode font draws bars, not letters: written out as text in
+    another font it would be a row of characters. It stays a picture, its
+    bars as sharp as the PDF's at 600 dpi (a scanner reads the thinnest)."""
+    _, doc = converted(api, files)
+    assert fx.LETTERHEAD_BARCODE[2] not in "".join(t.text or "" for t in doc.element.body.iter(f"{W}t"))
+    x, y, _ = fx.LETTERHEAD_BARCODE
+    rect, image = next((rc, im) for rc, im in _pictures(doc) if rc.contains(fitz.Point(x + 20, y - 5)))
+    assert image.width / rect.width * 72 >= 590, (image.size, rect)
+    page = fitz.open(fx.letterhead_pdf(files))[0]
+    pix = page.get_pixmap(matrix=fitz.Matrix(image.width / rect.width, image.height / rect.height), clip=rect,
+                          colorspace=fitz.csGRAY)
+    want = {(i % pix.width, i // pix.width) for i, v in enumerate(pix.samples) if v < 128}
+    got = {(i % image.width, i // image.width) for i, (red, _, _, alpha) in enumerate(image.getdata())
+           if alpha >= 128 and red < 128}
+    assert want
+    assert len(want & got) >= 0.98 * len(want) and len(got - want) <= 0.02 * len(want), (
+        len(want), len(got), len(want & got))

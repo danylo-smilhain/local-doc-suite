@@ -1,6 +1,7 @@
 """PDF -> DOCX page for page: background picture plus positioned text frames, tables, decorations."""
 import io
 import logging
+import math
 import re
 import statistics
 import unicodedata
@@ -54,6 +55,7 @@ logger = logging.getLogger(__name__)
 #     tesseract'ом прямо на месте, без «приложения» в конце документа.
 
 LAYOUT_BG_DPI = 200            # разрешение фонового растра
+LAYOUT_BARCODE_DPI = 600       # a barcode left in the picture: its thinnest bar (~0.5 pt) is 4 pixels
 LAYOUT_BG_JPEG_QUALITY = 85
 LAYOUT_MIN_FONT_PT = 3.0       # более мелкий текст оставляем в растре
 LAYOUT_SPLIT_GAP_EM = 1.6      # разрыв внутри строки (в кеглях) -> отдельная надпись
@@ -155,6 +157,22 @@ def _pdf_font_info(span):
     else:
         word_font = _FONT_FAMILIES[fam][0]
     return word_font, fam, bold, italic
+
+
+_BARCODE_FONT = re.compile(r"barcode|code\s*-?\s*(128|39|93)|3\s*of\s*9|ean\s*-?\s*(8|13)|upc|interleaved|"
+                           r"i2of5|postnet|datamatrix|pdf\s*-?\s*417", re.IGNORECASE)
+
+
+def _is_barcode(span) -> bool:
+    """The span is set in a barcode font: its glyphs are bars, not letters,
+    and in any other font its text is a row of characters."""
+    return bool(_BARCODE_FONT.search(span.get("font", "") or ""))
+
+
+def _barcode_rects(page) -> list:
+    """Where the page's text is set in a barcode font (pt)."""
+    return [fitz.Rect(s["bbox"]) for b in page.get_text("dict").get("blocks", []) if b.get("type") == 0
+            for line in b.get("lines", []) for s in line.get("spans", []) if _is_barcode(s)]
 
 
 def _metric_font(fam: str, bold: bool, italic: bool):
@@ -379,9 +397,12 @@ def _is_hidden(span, hidden) -> bool:
     return False
 
 
-def _collect_page_text(page):
+def _collect_page_text(page, bars_as_text: bool = True):
     """Горизонтальные строки страницы -> список надписей.
-    Возвращает (segments, rects_to_remove)."""
+    Возвращает (segments, rects_to_remove).
+
+    bars_as_text=False: a barcode font's spans are not text, they stay in
+    the page's picture as printed."""
     segments, rects = [], []
     try:
         # rawdict: те же строки и спаны, что и dict, плюс рамка каждого
@@ -408,7 +429,7 @@ def _collect_page_text(page):
                 runs = []
                 for s in seg:
                     size = float(s.get("size", 0) or 0)
-                    if size < LAYOUT_MIN_FONT_PT:
+                    if size < LAYOUT_MIN_FONT_PT or not (bars_as_text or not _is_barcode(s)):
                         continue
                     chars = [(ch.get("c", ""), ch["bbox"][0], ch["bbox"][2])
                              for ch in s.get("chars", []) if _clean_xml_text(ch.get("c", ""))]
@@ -476,7 +497,30 @@ def _invisible_text_rects(page):
     return out
 
 
-def _render_without_text(src_doc, pno, rects, dpi, keep=None, clear=None, alpha=False):
+def _picture_pieces(strip, rgba, text_rects, keep_rot, clear, bars):
+    """The page's picture (rgba: strip's only page without its text) cut
+    into pieces at the empty gaps: (where it lies on the page, pt; the
+    piece). A piece with a barcode is drawn again at LAYOUT_BARCODE_DPI, on
+    that resolution's own pixels (a clip between them would shift it)."""
+    w_pt, h_pt = strip[0].rect.width, strip[0].rect.height
+    sx, sy = w_pt / float(rgba.width), h_pt / float(rgba.height)
+    alpha = np.asarray(rgba)[:, :, 3]
+    out = []
+    for x0, y0, x1, y1 in _xy_cut(alpha > 8, max(1, int(LAYOUT_GFX_CLUSTER_GAP_PT / sx))):
+        box = (max(0, x0 - 1), max(0, y0 - 1), min(rgba.width, x1 + 1), min(rgba.height, y1 + 1))
+        part = rgba.crop(box)
+        zone = fitz.Rect(box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy)
+        if any(zone.intersects(b) for b in bars):
+            k = LAYOUT_BARCODE_DPI / 72.0
+            zone = fitz.Rect(math.floor(zone.x0 * k) / k, math.floor(zone.y0 * k) / k,
+                             math.ceil(zone.x1 * k) / k, math.ceil(zone.y1 * k) / k)
+            part = _render_without_text(strip, 0, text_rects, LAYOUT_BARCODE_DPI, keep=keep_rot, clear=clear,
+                                        alpha=True, clip=zone)
+        out.append((zone, part))
+    return out
+
+
+def _render_without_text(src_doc, pno, rects, dpi, keep=None, clear=None, alpha=False, clip=None):
     """Растр страницы без текста: текст вычищается redaction'ом на копии
     страницы, картинки и векторная графика не трогаются.
 
@@ -489,7 +533,9 @@ def _render_without_text(src_doc, pno, rects, dpi, keep=None, clear=None, alpha=
     заливка настоящей таблицы Word.
 
     alpha — прозрачный фон (RGBA) вместо белого: графику страницы режут на
-    отдельные рисунки (см. _split_page_graphics)."""
+    отдельные рисунки (см. _split_page_graphics).
+
+    clip — only this part of the page (pt)."""
     tmp = fitz.open()
     keep = [fitz.Rect(k) for k in (keep or [])]
     merged = []
@@ -565,7 +611,7 @@ def _render_without_text(src_doc, pno, rects, dpi, keep=None, clear=None, alpha=
         # собственные аннотации PDF (не redaction) остаются в фоне как были.
         for annot in list(page.annots(types=[fitz.PDF_ANNOT_REDACT]) or []):
             page.delete_annot(annot)
-        pix = page.get_pixmap(dpi=dpi, alpha=alpha)
+        pix = page.get_pixmap(dpi=dpi, alpha=alpha, clip=clip)
         if alpha:
             # samples с прозрачностью у MuPDF premultiplied — через PNG получаем обычный RGBA
             return Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGBA")
@@ -2222,7 +2268,8 @@ def _soft_mask(src, xref, width, height):
     return mask
 
 
-def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi, flowing=False):
+def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, keep_rot, dpi, flowing=False,
+                         bars=()):
     """Графика текстовой страницы -> отдельные объекты Word.
 
     Простые рисунки PDF из prims (плашки и прямые линии, которые не ушли в
@@ -2231,7 +2278,10 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
     логотипы, значки, повёрнутые подписи) рендерится с прозрачным фоном без
     всего перечисленного и режется на рисунки по пустым промежуткам.
     Возвращает объекты в порядке слоёв ({"kind": "rect" | "line" | "pic", ...},
-    координаты в pt) или None — тогда вызывающий оставляет один растр, как раньше."""
+    координаты в pt) или None — тогда вызывающий оставляет один растр, как раньше.
+
+    bars: barcodes (pt) left in the picture; a piece with one is drawn at
+    LAYOUT_BARCODE_DPI, so its bars stay sharp enough to scan."""
     from collections import Counter
     if not hasattr(fitz, "PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED"):
         return _gfx_skip(pno, f"нужен PyMuPDF 1.24.2+, установлен {getattr(fitz, 'VersionBind', '?')}")
@@ -2242,7 +2292,6 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
     paint = page.get_drawings()
     clips = [d for d in page.get_drawings(extended=True) if d["type"] == "clip"]
     clear = [fitz.Rect(c) for c in clear]
-    w_pt, h_pt = page.rect.width, page.rect.height
 
     # Порядок отрисовки: фигуры, картинки и остаток растра должны лечь слоями так
     # же, как в PDF (полупрозрачная плашка поверх фото, линия поверх картинки).
@@ -2394,24 +2443,20 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
             if len(sp.get_image_info()) != len(img_infos) - len(pics):
                 return _gfx_skip(pno, "redaction задела лишние картинки")
         rgba = _render_without_text(strip, 0, text_rects, dpi, keep=keep_rot, clear=clear, alpha=True)
+        pieces = _picture_pieces(strip, rgba, text_rects, keep_rot, clear, [fitz.Rect(b) for b in bars])
     finally:
         strip.close()
-    alpha = np.asarray(rgba)[:, :, 3]
-    sx, sy = w_pt / float(rgba.width), h_pt / float(rgba.height)
     # слой остатка — по самому нижнему из рисунков PDF, попавших в его рамку
     rest = [(order[i], fitz.Rect(paint[i]["rect"])) for i in range(len(paint)) if i not in pts]
     rest += [(img_pos[n], fitz.Rect(info["bbox"])) for n, info in enumerate(img_infos)
              if not any(p["pos"] == img_pos[n] for p in pics)]
-    for x0, y0, x1, y1 in _xy_cut(alpha > 8, max(1, int(LAYOUT_GFX_CLUSTER_GAP_PT / sx))):
-        box = (max(0, x0 - 1), max(0, y0 - 1), min(rgba.width, x1 + 1), min(rgba.height, y1 + 1))
-        part = rgba.crop(box)
+    for zone, part in pieces:
         if np.asarray(part)[:, :, 3].min() == 255:
             data = _image_bytes(part.convert("RGB"))
         else:
             buf = io.BytesIO()
             part.save(buf, format="PNG", optimize=True)
             data = buf.getvalue()
-        zone = fitz.Rect(box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy)
         under = [k for k, r in rest if zone.contains(fitz.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))]
         items.append({"kind": "pic", "img": data, "x": zone.x0, "y": zone.y0,
                       "w": zone.width, "h": zone.height, "oval": False,
@@ -2463,7 +2508,7 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             text_page = not (scan or broken or invisible)
             vector_ok = not scan and not invisible
             if text_page:
-                segments, rects = _collect_page_text(page)
+                segments, rects = _collect_page_text(page, bars_as_text=not flowing)
 
             # Векторная графика страницы — один раз для таблиц и подчёркиваний.
             prims = None
@@ -2531,7 +2576,8 @@ def pdf_layout_to_docx(pdf_path: str, out_path: str, lang: str = OCR_LANG,
             else:
                 try:
                     gfx = _split_page_graphics(src, page, pno, prims, img_infos, clear,
-                                               rects, keep_rot, dpi, flowing=flowing)
+                                               rects, keep_rot, dpi, flowing=flowing,
+                                               bars=_barcode_rects(page) if flowing else ())
                 except Exception as e:
                     logger.warning(f"Графика стр. {pno + 1} не разделена: {e}")
                     stats.setdefault("graphics_notes", []).append(f"стор. {pno + 1}: {e}")
