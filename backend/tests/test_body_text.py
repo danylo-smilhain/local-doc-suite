@@ -206,3 +206,7 @@ def test_a_column_is_as_wide_as_its_widest_row():
     flow = body_flow(segments)
     assert flow.right == RIGHT
     assert [[ln.index for ln in p.lines] for p in flow.paragraphs] == [[0], [1], [2], [3], [4], [5]]
+    margin = line(["Page", "1"], RIGHT - 20, 240)                  # not from the left edge, out in the margin
+    spaced = line(list("LETTERSSPACED"), LEFT, 60, gap=4 * SIZE)   # from the left edge, set far apart
+    assert margin["runs"][0]["x1"] > RIGHT and spaced["runs"][0]["x1"] > RIGHT
+    assert body_flow([spaced, *segments, margin]).right == RIGHT
