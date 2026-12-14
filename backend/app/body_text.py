@@ -9,7 +9,8 @@ Glossary
 - start: where a line begins, its typed leading spaces included: a word
   processor centres a line with them.
 - body size: the type size most of the page's letters are set in.
-- column: the left and right edges the page's body-size lines share.
+- column: the left and right edges the page's body-size lines share; no
+  narrower than its widest row set from its left edge.
 - flow line: a line inside the column, its letters not set far apart, with
   nothing else on its baseline but, at most, a tail.
 - tail: text on a line's baseline that ends at the column's right edge (a
@@ -213,7 +214,21 @@ def _column(lines: list[Line], size: float) -> tuple[float, float] | None:
     if full < 2 or not shared:
         return None
     first = min(shared)      # the column's edge is the leftmost one lines share (an indent is right of it)
-    return statistics.fmean([v for v in lefts if abs(v - first) <= EDGE_PT]), right
+    left = statistics.fmean([v for v in lefts if abs(v - first) <= EDGE_PT])
+    return left, max(right, _widest_row(lines, left))
+
+
+def _widest_row(lines: list[Line], left: float) -> float:
+    """Where the widest row set from the column's left edge ends: a column
+    holds its rows, whatever ends some of them share by chance (a page of
+    label and value lines, ragged, none full)."""
+    by_row: dict[int, list[Line]] = {}
+    for ln in sorted(lines, key=lambda ln: ln.baseline):
+        row = next((k for k, r in by_row.items() if abs(r[0].baseline - ln.baseline) < 0.5 * ln.size), len(by_row))
+        by_row.setdefault(row, []).append(ln)
+    return max((max(ln.right for ln in row) for row in by_row.values()
+                if abs(min(ln.left for ln in row) - left) <= EDGE_PT
+                and all(_widest_gap(ln.runs) < SET_APART_SIZES * ln.size for ln in row)), default=0.0)
 
 
 def _flow_lines(lines: list[Line], left: float, right: float, size: float) -> list[Line]:

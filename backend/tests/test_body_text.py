@@ -193,3 +193,16 @@ def test_a_line_typed_with_spaces_in_front_keeps_its_indent_not_its_spaces():
                 line(["end."], LEFT, 172)]
     para = next(p for p in body_flow(segments).paragraphs if p.lines[0].index == 1)
     assert para.align == "left" and para.runs[0]["text"].startswith("Typed")
+
+
+def test_a_column_is_as_wide_as_its_widest_row():
+    """Label and value lines, ragged, none full; two end together by chance.
+    The column holds every row set from its left edge: as wide as the
+    widest (here a row with a name set right), each line a paragraph."""
+    segments = [line(["Label:", "value"], LEFT, 100), line(["Other", "label:", "x"], LEFT, 116),
+                line(["Label:", "value"], LEFT, 132),                        # ends where the first does
+                line(["A", "long", "label:"] + ["value"] * 5, LEFT, 148), line(["Short."], LEFT, 164),
+                line(["Manager"], LEFT, 200), line(["Name"], RIGHT - 4 * LETTER, 200)]
+    flow = body_flow(segments)
+    assert flow.right == RIGHT
+    assert [[ln.index for ln in p.lines] for p in flow.paragraphs] == [[0], [1], [2], [3], [4], [5]]

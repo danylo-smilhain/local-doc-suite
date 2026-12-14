@@ -1730,3 +1730,97 @@ def letterhead_pdf(directory: Path, name: str = "letterhead.docx") -> Path:
     out = directory / "letterhead-stamped.pdf"
     doc.save(out)
     return out
+
+
+# A page of label and value lines, ragged on the right, not one of them
+# full (a delivery note, an order, a form a service prints); a logo, a
+# stamp and a signature.
+RAGGED_LEFT_PT, RAGGED_RIGHT_PT = 36.0, 559.0
+RAGGED_HEADER = ["EXAMPLE TRADING LLC", "000 000 00 00", "00000, Sample City, 1 Example Street",
+                 "Registered under No 00000000 on 01.01.2000"]
+RAGGED_TITLE = "Delivery note No 0000001"
+RAGGED_NOTE = ("Note: ", ("Delivered on 01.12.2026 at 10:00 to the warehouse of the customer by the courier "
+                          "of the sender EXAMPLE TRADING"))
+RAGGED_LINES = [   # (label, value), None for a gap
+    ("Order number: ", "XX000000"), ("Batch code: ", "000111"), ("Customer: ", "EXAMPLE SHOP"),
+    ("Contact person: ", "Sample Person Example Junior"), ("Item code: ", "0000000000"), RAGGED_NOTE, None,
+    ("Item: ", "Example widget, large, grey"), ("Colour: ", "grey"),
+    ("Shipped on: ", "01.12.2026 10:00:00"), ("Batch code: ", "000222"),
+    ("Remarks: ", "none (the boxes were checked by the customer on delivery)"), None,
+    ("Boxes: ", "000000000012"), ("Weight: ", "000000 g")]
+RAGGED_SIGNATURE = ("Warehouse manager", "Sample S.S.")
+RAGGED_LOGO_PT = (36.0, 36.0, 199.5, 70.5)
+RAGGED_STAMP_PT = (241.0, 458.4, 328.7, 546.2)        # its white is see-through: a colour key, no soft mask
+RAGGED_SIGN_PT = (278.5, 458.4, 391.0, 559.7)         # over the stamp, with a soft mask
+LIBERATION_SANS_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+
+
+def _ragged_lines(label: str, value: str, size: float) -> list[list[tuple[str, bool]]]:
+    """label and value wrapped as a word processor wraps them at the
+    page's right edge: lines of (text, bold) runs."""
+    import fitz
+    regular, bold = fitz.Font(fontfile=LIBERATION_SANS), fitz.Font(fontfile=LIBERATION_SANS_BOLD)
+    words = [(w, False) for w in label.split()] + [(w, True) for w in value.split()]
+    lines, line, width = [], [], 0.0
+    for word, strong in words:
+        font = bold if strong else regular
+        need = font.text_length(word, size) + (regular.text_length(" ", size) if line else 0.0)
+        if line and width + need > RAGGED_RIGHT_PT - RAGGED_LEFT_PT:
+            lines.append(line)
+            line, width, need = [], 0.0, font.text_length(word, size)
+        line.append((word, strong))
+        width += need
+    return [*lines, line]
+
+
+def _drawn_png(size: tuple[int, int], draw, mode: str = "RGB") -> bytes:
+    from PIL import Image, ImageDraw
+    img = Image.new(mode, size, (255, 255, 255, 0) if mode == "RGBA" else "white")
+    draw(ImageDraw.Draw(img), *size)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+def ragged_pdf(directory: Path) -> Path:
+    """A page of label and value lines (synthetic): a logo with a soft
+    mask, an address in small print beside it, a rule, label/value lines
+    (values bold) ragged on the right, two of them ending together by
+    chance, a note wrapped at the right edge; a title and a name on one
+    row; a stamp whose white is a colour key, a signature over it."""
+    import fitz
+    path = directory / "ragged.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_font(fontname="reg", fontfile=LIBERATION_SANS)
+    page.insert_font(fontname="bold", fontfile=LIBERATION_SANS_BOLD)
+    regular = fitz.Font(fontfile=LIBERATION_SANS)
+    logo = _drawn_png((654, 138), lambda d, w, h: d.rectangle([10, 20, w - 10, h - 30], fill=(20, 20, 20, 255)), "RGBA")
+    page.insert_image(fitz.Rect(*RAGGED_LOGO_PT), stream=logo)
+    for n, text in enumerate(RAGGED_HEADER):
+        page.insert_text((306.8, 41.8 + 7.9 * n), text, fontname="reg", fontsize=5.25)
+    page.draw_rect(fitz.Rect(RAGGED_LEFT_PT, 88.5, RAGGED_RIGHT_PT, 89.2), color=None, fill=(0.93, 0.93, 0.93))
+    page.insert_text((RAGGED_LEFT_PT, 115.6), RAGGED_TITLE, fontname="bold", fontsize=13.5)
+    y, size = 150.7, 11.25
+    for item in RAGGED_LINES:
+        if item is None:
+            y += 18.0
+            continue
+        for line in _ragged_lines(*item, size):
+            x = RAGGED_LEFT_PT
+            for k, (word, strong) in enumerate(line):
+                text = word + (" " if k < len(line) - 1 else "")
+                font = fitz.Font(fontfile=LIBERATION_SANS_BOLD) if strong else regular
+                page.insert_text((x, y), text, fontname="bold" if strong else "reg", fontsize=size)
+                x += font.text_length(text, size)
+            y += 16.875
+    director, name = RAGGED_SIGNATURE
+    page.insert_text((RAGGED_LEFT_PT, 468.8), director, fontname="reg", fontsize=9.75)
+    page.insert_text((RAGGED_RIGHT_PT - regular.text_length(name, 9.75), 468.8), name, fontname="reg", fontsize=9.75)
+    stamp = page.insert_image(fitz.Rect(*RAGGED_STAMP_PT), stream=_drawn_png(
+        (240, 240), lambda d, w, h: d.ellipse([6, 6, w - 6, h - 6], outline=(30, 80, 180), width=10)))
+    doc.xref_set_key(stamp, "Mask", "[255 255 255 255 255 255]")
+    page.insert_image(fitz.Rect(*RAGGED_SIGN_PT), stream=_drawn_png(
+        (225, 202), lambda d, w, h: d.line([(10, h - 40), (w - 10, 30)], fill=(20, 30, 120, 255), width=6), "RGBA"))
+    doc.save(path)
+    return path
