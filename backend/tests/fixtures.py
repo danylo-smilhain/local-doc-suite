@@ -1753,13 +1753,14 @@ RAGGED_LOGO_PT = (36.0, 36.0, 199.5, 70.5)
 RAGGED_STAMP_PT = (241.0, 458.4, 328.7, 546.2)        # its white is see-through: a colour key, no soft mask
 RAGGED_SIGN_PT = (278.5, 458.4, 391.0, 559.7)         # over the stamp, with a soft mask
 LIBERATION_SANS_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+DEJAVU_SANS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 
 
-def _ragged_lines(label: str, value: str, size: float) -> list[list[tuple[str, bool]]]:
+def _ragged_lines(label: str, value: str, size: float, fonts: tuple[str, str]) -> list[list[tuple[str, bool]]]:
     """label and value wrapped as a word processor wraps them at the
     page's right edge: lines of (text, bold) runs."""
     import fitz
-    regular, bold = fitz.Font(fontfile=LIBERATION_SANS), fitz.Font(fontfile=LIBERATION_SANS_BOLD)
+    regular, bold = (fitz.Font(fontfile=f) for f in fonts)
     words = [(w, False) for w in label.split()] + [(w, True) for w in value.split()]
     lines, line, width = [], [], 0.0
     for word, strong in words:
@@ -1782,19 +1783,22 @@ def _drawn_png(size: tuple[int, int], draw, mode: str = "RGB") -> bytes:
     return out.getvalue()
 
 
-def ragged_pdf(directory: Path) -> Path:
+def ragged_pdf(directory: Path, fonts: tuple[str, str] = (LIBERATION_SANS, LIBERATION_SANS_BOLD),
+               name: str = "ragged.pdf") -> Path:
     """A page of label and value lines (synthetic): a logo with a soft
     mask, an address in small print beside it, a rule, label/value lines
     (values bold) ragged on the right, two of them ending together by
     chance, a note wrapped at the right edge; a title and a name on one
-    row; a stamp whose white is a colour key, a signature over it."""
+    row; a stamp whose white is a colour key, a signature over it.
+    fonts: (regular, bold) files; DEJAVU_SANS is 14% wider than the Arial
+    Word sets it in."""
     import fitz
-    path = directory / "ragged.pdf"
+    path = directory / name
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
-    page.insert_font(fontname="reg", fontfile=LIBERATION_SANS)
-    page.insert_font(fontname="bold", fontfile=LIBERATION_SANS_BOLD)
-    regular = fitz.Font(fontfile=LIBERATION_SANS)
+    page.insert_font(fontname="reg", fontfile=fonts[0])
+    page.insert_font(fontname="bold", fontfile=fonts[1])
+    regular, strong_font = (fitz.Font(fontfile=f) for f in fonts)
     logo = _drawn_png((654, 138), lambda d, w, h: d.rectangle([10, 20, w - 10, h - 30], fill=(20, 20, 20, 255)), "RGBA")
     page.insert_image(fitz.Rect(*RAGGED_LOGO_PT), stream=logo)
     for n, text in enumerate(RAGGED_HEADER):
@@ -1806,11 +1810,11 @@ def ragged_pdf(directory: Path) -> Path:
         if item is None:
             y += 18.0
             continue
-        for line in _ragged_lines(*item, size):
+        for line in _ragged_lines(*item, size, fonts):
             x = RAGGED_LEFT_PT
             for k, (word, strong) in enumerate(line):
                 text = word + (" " if k < len(line) - 1 else "")
-                font = fitz.Font(fontfile=LIBERATION_SANS_BOLD) if strong else regular
+                font = strong_font if strong else regular
                 page.insert_text((x, y), text, fontname="bold" if strong else "reg", fontsize=size)
                 x += font.text_length(text, size)
             y += 16.875

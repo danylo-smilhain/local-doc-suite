@@ -81,6 +81,7 @@ LAYOUT_FONT_MODE = "fallback"
 FLOW_MIN_BOTTOM = 1.0          # pt: a bottom margin is never 0
 FLOW_PICTURE_DESCENT = 0.2     # pt: below a picture in the line, its 1 pt paragraph mark's descent
 FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
+FLOW_SAME_WIDTH = 0.005        # a flow run this close to its width in the PDF is already the same width
 
 _EMU_PER_PT = 12700
 
@@ -1570,6 +1571,44 @@ def _letter_spacing(run) -> int:
     return round(statistics.median(gaps) * 20)
 
 
+def _flow_fit(run, size_hp: int, spaces: bool = True) -> tuple[int, int, int]:
+    """A flow run's (character scale %, letter spacing in twips, how many
+    letters from its start get a twip more): its letters as wide in Word's
+    font at the DOCX size as in the PDF. A size between half points (11.25
+    pt is written 11 pt) and a font Word lacks (Inter is set in Arial, 9%
+    narrower) make every letter wider or narrower: the scale takes that,
+    down to a whole percent; the rest (under 1%) and the document's own
+    letter spacing go between the letters in whole twips, a twip more over
+    the first words (over 87 letters a twip each is 4 pt). Not
+    _fit_width's spacing first: spacing after a line's last letter is not
+    seen, the line came out short. Within FLOW_SAME_WIDTH it is the same
+    width already. spaces=False: a justified line's spaces are the word
+    processor's to widen, not measured."""
+    chars, text = run.get("chars") or (), run.get("text", "")
+    own = _letter_spacing(run)
+    if len(chars) != len(text) or not text.strip() or "fam" not in run:
+        return 100, own, 0
+    kept = [(ch, b - a) for (a, b), ch in zip(chars, text) if spaces or not ch.isspace()]
+    measure, letters = "".join(ch for ch, _ in kept), sum(w for _, w in kept)
+    font = _metric_font(run["fam"], run.get("bold", False), run.get("italic", False))
+    measured = font.text_length(measure, fontsize=size_hp / 2) if font is not None else 0.0
+    if measured <= 0 or abs(letters / measured - 1) <= FLOW_SAME_WIDTH:
+        return 100, own, 0          # Word's font at this size, spaced as the document spaced it: as wide
+    scale = max(LAYOUT_MIN_SCALE, min(LAYOUT_MAX_SCALE, int(100 * letters / measured)))
+    twips = round((letters - measured * scale / 100) * 20) + own * len(measure)
+    base, extra = divmod(twips, len(measure))
+    return scale, base, _word_end(text, extra)
+
+
+def _word_end(text: str, at: int) -> int:
+    """The end of the word nearest to letter at (its space included): a
+    run cut there stays whole words."""
+    if at <= 0:
+        return 0
+    ends = [k + 1 for k, ch in enumerate(text) if ch == " "] + [len(text)]
+    return min(ends, key=lambda k: abs(k - at))
+
+
 def _run_xml(r, size_hp, scale=100, underline=False, spacing_tw=0):
     f = _xml_escape(r["font"])
     # noProof: красные/синие волнистые линии проверки орфографии на
@@ -2186,10 +2225,15 @@ class _DocxLayoutWriter:
             p.insert(0, fitz_safe_fromstring(ppr))
             for r in para.runs:
                 sz = max(2, round(r["size"] * 2))
-                inner = ("<w:br/>" if r.get("br") else "<w:tab/>" if r.get("tab")
-                         else f'<w:t xml:space="preserve">{_xml_escape(r["text"])}</w:t>')
-                rpr = _run_xml(r, sz, spacing_tw=_letter_spacing(r))
-                p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{rpr}</w:rPr>{inner}</w:r>'))
+                scale, spacing, extra = _flow_fit(r, sz, spaces=para.align != "both")
+                if r.get("br") or r.get("tab"):
+                    pieces = [("<w:br/>" if r.get("br") else "<w:tab/>", spacing)]
+                else:
+                    pieces = [(f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t>', tw)
+                              for text, tw in ((r["text"][:extra], spacing + 1), (r["text"][extra:], spacing)) if text]
+                for inner, tw in pieces:
+                    rpr = _run_xml(r, sz, scale=scale, spacing_tw=tw)
+                    p.append(fitz_safe_fromstring(f'<w:r {_NS_DECL}><w:rPr>{rpr}</w:rPr>{inner}</w:r>'))
 
     def _inline_picture(self, p, pic, img: bytes, before: float):
         """A head picture (body_text.Picture) as a paragraph of its own: the
