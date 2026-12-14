@@ -1783,6 +1783,17 @@ def _drawn_png(size: tuple[int, int], draw, mode: str = "RGB") -> bytes:
     return out.getvalue()
 
 
+def _soft_signature(size: tuple[int, int]) -> bytes:
+    """A signature: a stroke with soft, half see-through edges."""
+    from PIL import Image, ImageDraw, ImageFilter
+    w, h = size
+    img = Image.new("RGBA", size, (20, 30, 120, 0))
+    ImageDraw.Draw(img).line([(10, h - 40), (w - 10, 30)], fill=(20, 30, 120, 255), width=6)
+    out = io.BytesIO()
+    img.filter(ImageFilter.GaussianBlur(2)).save(out, "PNG")
+    return out.getvalue()
+
+
 def _stamp_rings(draw, w: int, h: int) -> None:
     """A round stamp: thin rings and strokes, many edges."""
     for inset, width in ((8, 6), (40, 3), (150, 2)):
@@ -1832,7 +1843,6 @@ def ragged_pdf(directory: Path, fonts: tuple[str, str] = (LIBERATION_SANS, LIBER
     page.insert_text((RAGGED_RIGHT_PT - regular.text_length(name, 9.75), 468.8), name, fontname="reg", fontsize=9.75)
     stamp = page.insert_image(fitz.Rect(*RAGGED_STAMP_PT), stream=_drawn_png((594, 594), _stamp_rings))
     doc.xref_set_key(stamp, "Mask", "[255 255 255 255 255 255]")
-    page.insert_image(fitz.Rect(*RAGGED_SIGN_PT), stream=_drawn_png(
-        (225, 202), lambda d, w, h: d.line([(10, h - 40), (w - 10, 30)], fill=(20, 30, 120, 255), width=6), "RGBA"))
+    page.insert_image(fitz.Rect(*RAGGED_SIGN_PT), stream=_soft_signature((225, 202)))
     doc.save(path)
     return path

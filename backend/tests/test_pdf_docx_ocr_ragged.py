@@ -110,17 +110,48 @@ def test_the_logo_the_stamp_and_the_signature_are_pictures_of_their_own(api, fil
 
 @needs_libreoffice
 def test_a_see_through_stamp_keeps_its_colours(api, files):
-    """Its clear pixels are clear and white, its colours as printed: no
-    dark rim where a word processor scales it down."""
+    """The stamp (see-through by a colour key) and the signature (soft
+    edges) keep their colours as printed: no dark rim where a word
+    processor scales them down, none washed out."""
     import numpy as np
     data, _ = converted(api, files)
     (files / "ragged-converted.docx").write_bytes(data)
     _, pdf = api.roundtrip(files / "ragged-converted.docx", "pdf")
-    clip = fitz.Rect(*fx.RAGGED_STAMP_PT)
-
-    def pixels(page):
+    def pixels(page, clip):
         pix = page.get_pixmap(dpi=110, clip=clip)
         return np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(int)
 
-    want, got = pixels(fitz.open(fx.ragged_pdf(files))[0]), pixels(fitz.open(stream=pdf, filetype="pdf")[0])
-    assert abs(want.mean() - got.mean()) <= 1.0, (want.mean(), got.mean())
+    source, page = fitz.open(fx.ragged_pdf(files))[0], fitz.open(stream=pdf, filetype="pdf")[0]
+    for name, rect in (("stamp", fx.RAGGED_STAMP_PT), ("signature", fx.RAGGED_SIGN_PT)):
+        want, got = pixels(source, fitz.Rect(rect)), pixels(page, fitz.Rect(rect))
+        assert abs(want.mean() - got.mean()) <= 1.0, (name, want.mean(), got.mean())
+
+
+@needs_libreoffice
+def test_a_soft_edged_signature_keeps_its_ink_colour_to_its_edges(api, files):
+    """Half see-through, its edge pixels are the stroke's colour, not the
+    colour times their alpha (darker the clearer)."""
+    import numpy as np
+    _, doc = converted(api, files)
+    image = next(im for rect, im in _pictures(doc) if round(rect.x1) == round(fx.RAGGED_SIGN_PT[2]))
+    rgba = np.asarray(image).astype(int)
+    edge = (rgba[:, :, 3] > 20) & (rgba[:, :, 3] < 235)
+    assert edge.sum() > 100
+    assert np.abs(rgba[edge][:, :3].mean(axis=0) - (20, 30, 120)).max() <= 12, rgba[edge][:, :3].mean(axis=0)
+
+
+def test_clear_pixels_take_the_colour_next_to_them():
+    from PIL import Image
+
+    # imported here, not at the top: app.config reads the storage folder when first imported
+    from app.pdf_layout import _straight_alpha
+    img = Image.new("RGBA", (40, 10), (0, 0, 0, 0))
+    for x in range(5, 15):
+        img.putpixel((x, 5), (255, 0, 0, 255))      # red
+    for x in range(25, 35):
+        img.putpixel((x, 5), (0, 0, 255, 255))      # blue
+    img.putpixel((20, 5), (64, 0, 0, 128))          # half see-through red, MuPDF's colours times alpha
+    out = _straight_alpha(img)
+    assert out.getpixel((20, 5))[:3] == (127, 0, 0) and out.getpixel((20, 5))[3] == 128
+    assert out.getpixel((4, 5)) == (255, 0, 0, 0) and out.getpixel((36, 5)) == (0, 0, 255, 0)
+    assert out.getpixel((10, 5)) == (255, 0, 0, 255)

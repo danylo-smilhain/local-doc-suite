@@ -2476,7 +2476,7 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
             if soft is not None:
                 pix = fitz.Pixmap(pix, soft)
             img = Image.frombytes("RGBA" if pix.alpha else "RGB", (pix.width, pix.height), pix.samples)
-            if pix.alpha and soft is None:
+            if pix.alpha:
                 img = _straight_alpha(img)
         except Exception:
             logger.debug("Suppressed error in _split_page_graphics()", exc_info=True)
