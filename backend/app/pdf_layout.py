@@ -81,6 +81,7 @@ LAYOUT_FONT_MODE = "fallback"
 FLOW_MIN_BOTTOM = 1.0          # pt: a bottom margin is never 0
 FLOW_PICTURE_DESCENT = 0.2     # pt: below a picture in the line, its 1 pt paragraph mark's descent
 FLOW_FIT_SLACK = 0.02          # a line this close to its width in the PDF is not fitted (with OCR)
+ALPHA_BLEED_PX = 8             # a see-through picture's clear pixels take their seen neighbours' colour this deep
 FLOW_SAME_WIDTH = 0.005        # a flow run this close to its width in the PDF is already the same width
 
 _EMU_PER_PT = 12700
@@ -2351,6 +2352,34 @@ def _gfx_skip(pno, why):
     raise RuntimeError(why)
 
 
+def _straight_alpha(img):
+    """A see-through picture from MuPDF (its colours multiplied by their
+    alpha) with straight colours, and its clear pixels the colour of the
+    seen ones next to them (ALPHA_BLEED_PX deep, further their mean): a word
+    processor scaling it blends the clear pixels' colour into its edges;
+    black ones drew a dark rim round a stamp, white ones washed it out."""
+    rgba = np.asarray(img).astype(np.float32)
+    alpha = rgba[:, :, 3]
+    filled = alpha > 0
+    if not filled.any():
+        return img
+    rgb = np.empty_like(rgba[:, :, :3])
+    rgb[filled] = np.clip(rgba[filled][:, :3] * 255.0 / alpha[filled][:, None], 0, 255)
+    rgb[~filled] = rgb[filled].mean(axis=0)
+    for _ in range(ALPHA_BLEED_PX):
+        total, count = np.zeros_like(rgb), np.zeros(alpha.shape, np.float32)
+        for shift in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            near = np.roll(filled, shift, (0, 1))
+            total += np.roll(rgb, shift, (0, 1)) * near[:, :, None]
+            count += near
+        grown = ~filled & (count > 0)
+        if not grown.any():
+            break
+        rgb[grown] = total[grown] / count[grown][:, None]
+        filled |= grown
+    return Image.fromarray(np.dstack([rgb, alpha]).astype(np.uint8), "RGBA")
+
+
 def _soft_mask(src, xref, width, height):
     """The image's /SMask as a one-channel pixmap of its size, or None.
     fitz.Pixmap(doc, xref) leaves it off, and get_image_info's has-mask
@@ -2437,16 +2466,18 @@ def _split_page_graphics(src, page, pno, prims, img_infos, clear, text_rects, ke
             continue   # другая обрезка: картинка остаётся в растре
         try:
             pix = fitz.Pixmap(src, info["xref"])
-            if pix.alpha:
+            # see-through in its own data (a colour key, /Mask on an indexed image): with flowing a picture too, else
+            # left in the page's picture, where the redaction of a picture over it took it too
+            if pix.alpha and not flowing:
                 continue
             if pix.colorspace is None or pix.colorspace.n != 3:
                 pix = fitz.Pixmap(fitz.csRGB, pix)
-            soft = _soft_mask(src, info["xref"], pix.width, pix.height) if flowing else None
+            soft = _soft_mask(src, info["xref"], pix.width, pix.height) if flowing and not pix.alpha else None
             if soft is not None:
                 pix = fitz.Pixmap(pix, soft)
-                img = Image.frombytes("RGBA", (pix.width, pix.height), pix.samples)
-            else:
-                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            img = Image.frombytes("RGBA" if pix.alpha else "RGB", (pix.width, pix.height), pix.samples)
+            if pix.alpha and soft is None:
+                img = _straight_alpha(img)
         except Exception:
             logger.debug("Suppressed error in _split_page_graphics()", exc_info=True)
             continue

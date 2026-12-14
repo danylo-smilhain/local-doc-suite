@@ -1783,6 +1783,15 @@ def _drawn_png(size: tuple[int, int], draw, mode: str = "RGB") -> bytes:
     return out.getvalue()
 
 
+def _stamp_rings(draw, w: int, h: int) -> None:
+    """A round stamp: thin rings and strokes, many edges."""
+    for inset, width in ((8, 6), (40, 3), (150, 2)):
+        draw.ellipse([inset, inset, w - inset, h - inset], outline=(30, 90, 190), width=width)
+    for k in range(24):
+        x = 60 + 20 * k
+        draw.line([(x, 250), (x + 12, 340)], fill=(40, 100, 200), width=3)
+
+
 def ragged_pdf(directory: Path, fonts: tuple[str, str] = (LIBERATION_SANS, LIBERATION_SANS_BOLD),
                name: str = "ragged.pdf") -> Path:
     """A page of label and value lines (synthetic): a logo with a soft
@@ -1821,8 +1830,7 @@ def ragged_pdf(directory: Path, fonts: tuple[str, str] = (LIBERATION_SANS, LIBER
     director, name = RAGGED_SIGNATURE
     page.insert_text((RAGGED_LEFT_PT, 468.8), director, fontname="reg", fontsize=9.75)
     page.insert_text((RAGGED_RIGHT_PT - regular.text_length(name, 9.75), 468.8), name, fontname="reg", fontsize=9.75)
-    stamp = page.insert_image(fitz.Rect(*RAGGED_STAMP_PT), stream=_drawn_png(
-        (240, 240), lambda d, w, h: d.ellipse([6, 6, w - 6, h - 6], outline=(30, 80, 180), width=10)))
+    stamp = page.insert_image(fitz.Rect(*RAGGED_STAMP_PT), stream=_drawn_png((594, 594), _stamp_rings))
     doc.xref_set_key(stamp, "Mask", "[255 255 255 255 255 255]")
     page.insert_image(fitz.Rect(*RAGGED_SIGN_PT), stream=_drawn_png(
         (225, 202), lambda d, w, h: d.line([(10, h - 40), (w - 10, 30)], fill=(20, 30, 120, 255), width=6), "RGBA"))

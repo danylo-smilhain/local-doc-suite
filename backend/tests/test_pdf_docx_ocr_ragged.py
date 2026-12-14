@@ -96,3 +96,31 @@ def test_a_run_keeps_its_width_in_word_s_font():
         assert abs(got - r["chars"][-1][1]) <= 0.25, (size, wider, scale, spacing, extra)
         assert extra == 0 or text[extra - 1] == " " or extra == len(text)
     assert _flow_fit(run(12.0), 24) == (100, 0, 0)
+
+
+@needs_libreoffice
+def test_the_logo_the_stamp_and_the_signature_are_pictures_of_their_own(api, files):
+    """The stamp's white is see-through by a colour key, the signature lies
+    over it: each stays a picture where it was, not one picture of the page."""
+    _, doc = converted(api, files)
+    got = sorted(tuple(round(v) for v in rect) for rect, _ in _pictures(doc))
+    want = sorted(tuple(round(v) for v in r) for r in (fx.RAGGED_LOGO_PT, fx.RAGGED_STAMP_PT, fx.RAGGED_SIGN_PT))
+    assert len(got) == 3 and all(max(abs(a - b) for a, b in zip(g, w)) <= 1 for g, w in zip(got, want)), got
+
+
+@needs_libreoffice
+def test_a_see_through_stamp_keeps_its_colours(api, files):
+    """Its clear pixels are clear and white, its colours as printed: no
+    dark rim where a word processor scales it down."""
+    import numpy as np
+    data, _ = converted(api, files)
+    (files / "ragged-converted.docx").write_bytes(data)
+    _, pdf = api.roundtrip(files / "ragged-converted.docx", "pdf")
+    clip = fitz.Rect(*fx.RAGGED_STAMP_PT)
+
+    def pixels(page):
+        pix = page.get_pixmap(dpi=110, clip=clip)
+        return np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(int)
+
+    want, got = pixels(fitz.open(fx.ragged_pdf(files))[0]), pixels(fitz.open(stream=pdf, filetype="pdf")[0])
+    assert abs(want.mean() - got.mean()) <= 1.0, (want.mean(), got.mean())
