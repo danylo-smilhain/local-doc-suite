@@ -1912,3 +1912,53 @@ def linked_epub(directory: Path, name: str = "linked.epub") -> Path:
         for n, body in files.items():
             z.writestr(f"OEBPS/{n}", page.format(body))
     return path
+
+
+# A book a translating tool rewrote: each page's SVG emptied, its text
+# put loose in the outer <svg>, after the inner one.
+LOOSE_SVG_PAGES = ["The first page's translated text sits loose in its SVG.",
+                   "The second page's text, as loose, after an emptied drawing."]
+LOOSE_SVG_TITLE = "A drawing's title, not text of the page"
+
+
+def loose_svg_epub(directory: Path, name: str = "loose-svg.epub") -> Path:
+    """An EPUB 2 of a title page (no SVG: the book is not fixed-layout) and
+    two pages: <svg><svg>(clip path, empty group, a <title>, an <image>)
+    </svg>text</svg>, and <svg>text<svg>(the same, no image)</svg></svg>."""
+    import base64
+    path = directory / name
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    head = ('<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">'
+            '<head><title>p</title><meta name="viewport" content="width=595, height=842"/></head><body>')
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+           'width="595" height="842" viewBox="0 0 595 842">')
+    pages = {
+        "title.xhtml": head + "<h1>Loose Book</h1></body></html>",
+    }
+    for n, text in enumerate(LOOSE_SVG_PAGES, 1):
+        image = '<image xlink:href="dot.png" width="100" height="100"/>' if n == 1 else ""
+        drawing = (svg + f"<title>{LOOSE_SVG_TITLE}</title>"
+                   '<defs><clipPath id="c"><path d="M0 0H595V842H0Z"/></clipPath></defs>'
+                   f'<g clip-path="url(#c)"> </g>{image}</svg>')
+        inside = drawing + text if n == 1 else text + drawing       # the text after the drawing, or before it
+        pages[f"page{n}.xhtml"] = head + svg + inside + "</svg></body></html>"
+    manifest = "".join(f'<item id="f{k}" href="{n}" media-type="application/xhtml+xml"/>' for k, n in enumerate(pages))
+    spine = "".join(f'<itemref idref="f{k}"/>' for k in range(len(pages)))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        z.writestr("META-INF/container.xml",
+                   '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                   '<rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/>'
+                   "</rootfiles></container>")
+        z.writestr("content.opf",
+                   '<?xml version="1.0" encoding="utf-8"?>\n'
+                   '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">'
+                   '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Loose Book</dc:title>'
+                   '<dc:language>en</dc:language><dc:identifier id="id">urn:uuid:loose</dc:identifier></metadata>'
+                   f'<manifest>{manifest}<item id="img" href="dot.png" media-type="image/png"/></manifest>'
+                   f"<spine>{spine}</spine></package>")
+        z.writestr("dot.png", png)
+        for n, body in pages.items():
+            z.writestr(n, body)
+    return path

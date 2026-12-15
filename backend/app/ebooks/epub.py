@@ -55,6 +55,7 @@ _BLOCK_TAGS = {
     "caption", "hr", "body", "html", "poem", "stanza", "v",
 }
 _SKIP_TAGS = {"head", "script", "style", "title", "meta", "link", "noscript"}
+_SVG_GROUPS = {"svg", "g", "a", "switch"}     # what an SVG nests its drawing and loose text in
 
 # Встроенные стили браузера (то, что читалка применяет без CSS книги)
 _UA_CSS = """
@@ -854,9 +855,7 @@ class _EpubDocxBuilder:
                                 fit_page=self._cover_doc)
             return
         if tag == "svg":
-            for d in el.iter():
-                if _local(d.tag) == "image":
-                    self._node(d, parent_cs, ctx)
+            self._svg(el, parent_cs, ctx)
             return
         if tag in _BLOCK_TAGS or self._has_block_child(el):
             if tag in _BLOCK_TAGS:
@@ -879,6 +878,22 @@ class _EpubDocxBuilder:
             self._link(el, cs, ctx, target)
             return
         self._children(el, cs, ctx)
+
+    def _svg(self, el, cs, ctx):
+        """An SVG's pictures, and the text loose in it: a tool rewriting a
+        book (a translator) empties a page's drawing and sets the page's
+        text after it, in the <svg>. What an SVG draws as text (<text>)
+        and says of itself (<title>, <desc>, <style>, <defs>) is not."""
+        if el.text:
+            self._add_text(el.text, cs, ctx)
+        for child in el:
+            tag = _local(child.tag) if isinstance(child.tag, str) else ""
+            if tag == "image":
+                self._node(child, cs, ctx)
+            elif tag in _SVG_GROUPS:
+                self._svg(child, cs, ctx)
+            if child.tail:
+                self._add_text(child.tail, cs, ctx)
 
     def _li(self, el, cs, ctx):
         parent = el.getparent()
