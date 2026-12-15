@@ -1846,3 +1846,69 @@ def ragged_pdf(directory: Path, fonts: tuple[str, str] = (LIBERATION_SANS, LIBER
     page.insert_image(fitz.Rect(*RAGGED_SIGN_PT), stream=_soft_signature((225, 202)))
     doc.save(path)
     return path
+
+
+# A book whose links matter: a contents page linking to a chapter and to a
+# part of another, a link out to a site and a mail address, a note
+# reference to a notes file and back, and a link to nowhere.
+LINKED_SITE = ("https://example.org/style-guide", "the style guide")    # "style" set in italics: two runs
+LINKED_MAIL = ("mailto:editor@example.org", "write to the editor")
+LINKED_NOWHERE = "a page that was cut"
+LINKED_FILLER = ("The paragraph is here to fill the page, so that what a link points to lies "
+                 "some pages away from the link, as in a real book. ") * 6
+
+
+def linked_epub(directory: Path, name: str = "linked.epub") -> Path:
+    """An EPUB 2 of four files: contents.xhtml (links to ch1.xhtml,
+    ch2.xhtml#part2 and ch2.xhtml#old, an <a name>), ch1.xhtml (a site, a
+    mail address, a note reference [1] to notes.xhtml#n1, a link to a file
+    that is not there), ch2.xhtml (a link within it to #part2, set pages
+    in; its id "twice" given twice, linked to from the notes) and
+    notes.xhtml (the note, a long paragraph, linked back to ch1.xhtml#r1)."""
+    path = directory / name
+    page = ('<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml">'
+            "<head><title>t</title></head><body>{}</body></html>")
+    filler = "".join(f"<p>{LINKED_FILLER}</p>" for _ in range(4))
+    files = {
+        "contents.xhtml": "<h1>Contents</h1>"
+                          '<p><a href="ch1.xhtml">Chapter One: the start</a></p>'
+                          '<p><a href="ch2.xhtml#part2">Part two of chapter two</a></p>'
+                          '<p><a href="ch2.xhtml#old">An anchor of the old kind</a></p>',
+        "ch1.xhtml": "<h1>Chapter One: the start</h1>"
+                     f'<p>Read <a href="{LINKED_SITE[0]}">the <i>style</i> guide</a> first, or '
+                     f'<a href="{LINKED_MAIL[0]}">{LINKED_MAIL[1]}</a>, as the note says'
+                     '<a id="r1" href="notes.xhtml#n1">[1]</a>.</p>'
+                     f'<p>A link to <a href="missing.xhtml#x">{LINKED_NOWHERE}</a> stays text.</p>{filler}',
+        "ch2.xhtml": '<h1>Chapter Two</h1><p>Skip to <a href="#part2">the second part</a>.</p>'
+                     '<p id="twice">The first line named twice.</p>'
+                     f'{filler}<p><a name="old"></a>An old kind of anchor names this line.</p>'
+                     '<h2 id="part2">Part two begins here</h2><p>The part the contents point to.</p>'
+                     '<p id="twice">The second line named twice.</p>',
+        "notes.xhtml": "<h1>Notes</h1>"
+                       f'<p id="n1"><a href="ch1.xhtml#r1">1.</a> The note the reference points to. {LINKED_FILLER}</p>'
+                       '<p><a href="ch2.xhtml#twice">The line named twice</a></p>',
+    }
+    manifest = "".join(f'<item id="f{k}" href="{n}" media-type="application/xhtml+xml"/>'
+                       for k, n in enumerate(files))
+    spine = "".join(f'<itemref idref="f{k}"/>' for k in range(len(files)))
+    opf = ('<?xml version="1.0" encoding="utf-8"?>\n'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">'
+           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Linked Book</dc:title>'
+           '<dc:language>en</dc:language><dc:identifier id="id">urn:uuid:linked</dc:identifier></metadata>'
+           f'<manifest>{manifest}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>'
+           f'<spine toc="ncx">{spine}</spine></package>')
+    ncx = ('<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+           '<head><meta name="dtb:uid" content="urn:uuid:linked"/></head><docTitle><text>Linked Book</text></docTitle>'
+           '<navMap><navPoint id="p1" playOrder="1"><navLabel><text>Contents</text></navLabel>'
+           '<content src="contents.xhtml"/></navPoint></navMap></ncx>')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        z.writestr("META-INF/container.xml",
+                   '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                   '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+                   "</rootfiles></container>")
+        z.writestr("OEBPS/content.opf", opf)
+        z.writestr("OEBPS/toc.ncx", ncx)
+        for n, body in files.items():
+            z.writestr(f"OEBPS/{n}", page.format(body))
+    return path

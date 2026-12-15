@@ -9,6 +9,7 @@ import zipfile
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
@@ -426,6 +427,19 @@ def _image_size_px(blob):
         return None
 
 
+# Links (glossary):
+# - target: where a link points within the book: (file in the book, fragment);
+#   "" is the file's start. Each has one bookmark, its name from _mark.
+# - anchor: what a target names: an element's id (or <a name>), or a file's
+#   start. Its bookmark goes where its text begins: the paragraph it is in, or
+#   the next one made.
+# - link: <a href> in the text: its runs in a w:hyperlink, to its target's
+#   bookmark or, for http, https, ftp and mailto, out to its address. A link
+#   to a target no anchor names (a file not in the book, javascript:) points
+#   to no bookmark: LibreOffice prints no link for it, the words stay text.
+_LINK_OUT = re.compile(r"(?i)(https?|ftp|mailto):")
+
+
 class _EpubDocxBuilder:
     def __init__(self, doc, styler, content_w, content_h, lang):
         self.doc = doc
@@ -443,6 +457,10 @@ class _EpubDocxBuilder:
         self.para_count = 0
         self.last_heading = False   # последний абзац — заголовок
         self.at_doc_start = True    # в текущем файле spine еще нет текста
+        self._doc_path = ""
+        self._marks = {}            # target -> bookmark name
+        self._placed = set()        # bookmark names an anchor has put in the text
+        self._waiting = []          # bookmark names for the next paragraph made
 
     # ---- абзацы ----
     def _new_para(self, cs, indent_l, indent_r):
@@ -484,6 +502,9 @@ class _EpubDocxBuilder:
             pf.page_break_before = True
             self.pending_break = False
         self.pending_space = 0.0
+        for name in self._waiting:          # the paragraph is empty yet: they are at its start
+            self._bookmark(p._p, name)
+        self._waiting = []
         self.para = p
         self.para_cs = cs
         self.last_space = True
@@ -585,6 +606,71 @@ class _EpubDocxBuilder:
             el.set(qn("w:val"), str(min(max(lvl, 0), 8)))
             ppr.append(el)
 
+    # ---- ссылки ----
+    def _mark(self, target):
+        """The bookmark name of a target (see the glossary above the class)."""
+        if target not in self._marks:
+            self._marks[target] = f"epub_link_{len(self._marks) + 1}"
+        return self._marks[target]
+
+    def _bookmark(self, p, name):
+        """A target's bookmark where paragraph p ends now; once (an id the
+        book gives twice is the first, as a reader has it)."""
+        if name in self._placed:
+            return
+        self._placed.add(name)
+        mid = str(len(self._placed))
+        start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+        start.set(qn("w:id"), mid)
+        start.set(qn("w:name"), name)
+        end.set(qn("w:id"), mid)
+        p.append(start)
+        p.append(end)
+
+    def _anchor(self, frag):
+        """An anchor of the current file: in the paragraph its text is in, or
+        the next one made."""
+        name = self._mark((self._doc_path, frag))
+        if self.para is not None:
+            self._bookmark(self.para._p, name)
+        elif name not in self._waiting:
+            self._waiting.append(name)
+
+    def _link_target(self, href):
+        """("uri", address) for a link out; ("anchor", bookmark name) for one
+        within the book; None for no href."""
+        from urllib.parse import unquote
+        href = (href or "").strip()
+        if _LINK_OUT.match(href):
+            return ("uri", href)
+        if not href:
+            return None
+        file, _, frag = href.partition("#")
+        path = (os.path.normpath(os.path.join(self._doc_dir, unquote(file))).replace("\\", "/")
+                if file else self._doc_path)
+        return ("anchor", self._mark((path, unquote(frag))))
+
+    def _link(self, el, cs, ctx, target):
+        """<a href>: its children, their runs then put in a w:hyperlink."""
+        before = self.para
+        at = len(before._p) if before is not None else 0
+        self._children(el, cs, ctx)
+        if self.para is None:
+            return
+        p = self.para._p
+        runs = [r for r in list(p)[at if self.para is before else 0:] if r.tag == qn("w:r")]
+        if not runs:
+            return
+        link = OxmlElement("w:hyperlink")
+        if target[0] == "uri":
+            link.set(qn("r:id"), self.doc.part.relate_to(target[1], RT.HYPERLINK, is_external=True))
+        else:
+            link.set(qn("w:anchor"), target[1])
+        link.set(qn("w:history"), "1")
+        runs[0].addprevious(link)
+        for r in runs:
+            link.append(r)
+
     # ---- картинки ----
     def _add_image(self, blob, ctx, w_attr=None, h_attr=None, fit_page=False):
         size = _image_size_px(blob)
@@ -623,6 +709,9 @@ class _EpubDocxBuilder:
     # ---- обход дерева ----
     def render_document(self, root, zf, names, doc_path, cs_root):
         self._zf, self._names, self._doc_dir = zf, names, os.path.dirname(doc_path)
+        self._doc_path = doc_path
+        self._flush()
+        self._anchor("")            # a link to the file goes to where its text begins
         body = None
         for el in root.iter():
             if _local(el.tag) == "body":
@@ -669,6 +758,8 @@ class _EpubDocxBuilder:
             mt = mb = pt_ = pb_ = 0.0
 
         self._flush()
+        if el.get("id"):
+            self._anchor(el.get("id"))
         if cs.get("page-break-before") in ("always", "left", "right", "page"):
             self.pending_break = True
         self.pending_space = max(self.pending_space, mt) + pt_
@@ -780,6 +871,12 @@ class _EpubDocxBuilder:
             return
         if cs.get("display") == "block":
             self._block(el, parent_cs, ctx)
+            return
+        for frag in {el.get("id"), el.get("name") if tag == "a" else None} - {None, ""}:
+            self._anchor(frag)
+        target = self._link_target(el.get("href")) if tag == "a" else None
+        if target:
+            self._link(el, cs, ctx, target)
             return
         self._children(el, cs, ctx)
 
